@@ -1,0 +1,50 @@
+@keyframes softPulse {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.page-in {
+  animation: enter var(--duration) var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-property: opacity !important;
+    scroll-behavior: auto !important;
+  }
+  .page-in,
+  .toast {
+    animation: fade var(--fast) var(--ease) !important;
+  }
+  .btn:hover,
+  button:active:not(:disabled),
+  .btn:active:not(:disabled) {
+    transform: none !important;
+  }
+}

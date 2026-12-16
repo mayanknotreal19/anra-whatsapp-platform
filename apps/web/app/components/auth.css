@@ -1,0 +1,137 @@
+.auth-page {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background:
+    radial-gradient(ellipse at 8% 60%, #cff6de, transparent 50%),
+    radial-gradient(ellipse at 100% 0%, #daf8f1, transparent 48%), var(--canvas);
+}
+.auth-page header,
+.auth-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-inline: auto;
+}
+.auth-page header {
+  padding-block: var(--space-6);
+  width: min(1220px, 100% - 2 * var(--gutter));
+}
+.auth-page header a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--teal);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.auth-page header a:last-child svg {
+  transform: rotate(180deg);
+}
+.auth-content {
+  width: min(1060px, 100% - 2 * var(--gutter));
+  padding-block: var(--space-8) var(--space-16);
+  gap: var(--space-10);
+}
+.auth-intro {
+  max-width: 480px;
+}
+.auth-intro h2 {
+  font-size: var(--text-display);
+  line-height: 1.08;
+  color: var(--deep);
+  letter-spacing: -0.055em;
+}
+.auth-intro p {
+  font-size: var(--text-md);
+  margin-top: var(--space-5);
+  max-width: 420px;
+}
+.auth-art {
+  position: relative;
+  width: 156px;
+  height: 116px;
+  margin-bottom: var(--space-8);
+}
+.auth-art span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  background: var(--surface-gradient);
+  color: white;
+  width: 98px;
+  height: 92px;
+  top: 8px;
+  border-radius: 30px 30px 30px 6px;
+  transform: rotate(-9deg);
+  box-shadow: var(--shadow-lg);
+}
+.auth-art span + span {
+  background: var(--green);
+  color: var(--deep);
+  width: 64px;
+  height: 60px;
+  border-radius: 20px 20px 4px;
+  right: 6px;
+  top: 48px;
+  transform: rotate(9deg);
+}
+.auth-panel {
+  width: min(100%, 454px);
+  padding: clamp(24px, 3.5vw, 42px);
+  box-shadow: var(--shadow-float);
+  flex: none;
+}
+.auth-panel h1 {
+  font-size: clamp(26px, 2.2vw, 32px);
+}
+.auth-panel p {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+}
+.auth-panel p:last-child {
+  margin-top: var(--space-6);
+  text-align: center;
+}
+.auth-panel form {
+  margin-top: var(--space-6);
+  gap: var(--space-4);
+}
+.auth-panel .btn {
+  min-height: 48px;
+  margin-top: var(--space-1);
+  font-size: var(--text);
+}
+.secret-field {
+  position: relative;
+}
+.secret-field #password {
+  padding-right: var(--space-12);
+}
+.secret-field button {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  translate: 0 -50%;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  color: var(--teal);
+}
+@media (max-width: 920px) {
+  .auth-content {
+    justify-content: center;
+    padding-block: 20px 48px;
+  }
+  .auth-intro {
+    display: none;
+  }
+  .auth-page header .anra-brand {
+    font-size: 26px;
+  }
+  .auth-page header .anra-brand svg {
+    width: 33px;
+  }
+}

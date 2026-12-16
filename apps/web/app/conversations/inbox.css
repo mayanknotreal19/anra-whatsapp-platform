@@ -1,0 +1,15 @@
+.inbox-layout { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(300px, 2fr); gap: var(--gap); align-items: start; }
+.inbox-list h2, .inbox-detail h2 { margin: 0 0 16px; font-size: 18px; }
+.inbox-list > p, .inbox-detail > p { font-size: 14px; line-height: 1.6; }
+.inbox-conversation { display: flex; width: 100%; gap: 12px; justify-content: space-between; padding: 15px 8px; border-top: 1px solid var(--line); text-align: left; color: inherit; }
+.inbox-conversation[aria-pressed="true"] { background: #e9f8ef; }
+.inbox-conversation span { min-width: 0; }
+.inbox-conversation strong, .inbox-conversation small { display: block; }
+.inbox-conversation small { margin-top: 4px; color: #526b61; overflow-wrap: anywhere; }
+.inbox-conversation time { flex-shrink: 0; color: #526b61; font-size: 11px; }
+.inbox-messages { display: grid; gap: 12px; padding: 18px 0; }
+.inbox-message { max-width: 85%; padding: 12px 14px; border-radius: 12px; background: #edf5f0; overflow-wrap: anywhere; }
+.inbox-message.outbound { justify-self: end; background: #d8f5e1; }
+.inbox-message p { margin: 0 0 6px; white-space: pre-wrap; }
+.inbox-message small { color: #526b61; font-size: 11px; }
+@media (max-width: 700px) { .inbox-layout { grid-template-columns: 1fr; } }

@@ -1,0 +1,2 @@
+ALTER TABLE "AgentConfig" ALTER COLUMN "systemInstructions" SET DEFAULT 'Reply in a friendly WhatsApp style: answer directly from approved knowledge, then offer a quick call or ask for name and number.';
+UPDATE "AgentConfig" SET "systemInstructions" = 'Reply in a friendly WhatsApp style: answer directly from approved knowledge, then offer a quick call or ask for name and number.' WHERE "systemInstructions" = 'You are a concise, helpful business assistant.';

@@ -1,0 +1,321 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  AGENT
+}
+
+enum ConversationStatus {
+  OPEN
+  NEEDS_HUMAN
+  CLOSED
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+enum OptInStatus {
+  OPTED_IN
+  OPTED_OUT
+  UNKNOWN
+}
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  SENDING
+  COMPLETED
+  BLOCKED
+}
+enum CampaignMessageStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+model User {
+  id String @id @default(uuid()) @db.Uuid
+  email String @unique
+  name String
+  passwordHash String
+  createdAt DateTime @default(now())
+  memberships Membership[]
+  refreshTokens RefreshToken[]
+}
+
+model Workspace {
+  id String @id @default(uuid()) @db.Uuid
+  name String
+  createdAt DateTime @default(now())
+  memberships Membership[]
+  whatsappAccounts WhatsAppAccount[]
+  webhookEvents WebhookEvent[]
+  knowledgeDocuments KnowledgeDocument[]
+  knowledgeChunks KnowledgeChunk[]
+  agentConfigs AgentConfig[]
+  contacts Contact[]
+  conversations Conversation[]
+  messages Message[]
+  aiReplyLogs AiReplyLog[]
+  leads Lead[]
+  adLeads AdLead[]
+  wallet Wallet?
+  walletTransactions WalletTransaction[]
+  campaigns Campaign[]
+  campaignMessages CampaignMessage[]
+  chatbotFlows ChatbotFlow[]
+  handoffSettings HandoffSetting?
+}
+
+model KnowledgeDocument {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  content String @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  chunks KnowledgeChunk[]
+  @@unique([workspaceId])
+}
+
+model KnowledgeChunk {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  documentId String @db.Uuid
+  content String @db.Text
+  position Int
+  createdAt DateTime @default(now())
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  document KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  @@unique([documentId, position])
+  @@index([workspaceId])
+}
+
+model AgentConfig {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  active Boolean @default(false)
+  systemInstructions String @default("Reply in a friendly WhatsApp style: answer directly from approved knowledge, then offer a quick call or ask for name and number.") @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@unique([workspaceId])
+}
+
+model Contact {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  phone String
+  name String?
+  tags String[] @default([])
+  optInStatus OptInStatus @default(UNKNOWN)
+  optInSource String?
+  optInAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+  adLeads AdLead[]
+  @@unique([workspaceId, phone])
+  @@index([workspaceId])
+}
+
+model ChatbotFlow {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @db.Uuid
+ keyword String
+ replyMessage String @db.Text
+ handoff Boolean @default(false)
+ active Boolean @default(true)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
+ @@unique([workspaceId, keyword])
+ @@index([workspaceId])
+}
+model HandoffSetting {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @unique @db.Uuid
+ alertWhatsappNumber String
+ emailEnabled Boolean @default(false)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
+}
+model Campaign {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @db.Uuid
+ name String
+ audienceTag String?
+ body String @db.Text
+ scheduledAt DateTime?
+ status CampaignStatus @default(DRAFT)
+ createdAt DateTime @default(now())
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
+ messages CampaignMessage[]
+ @@index([workspaceId,status])
+}
+model CampaignMessage {
+ id String @id @default(uuid()) @db.Uuid
+ workspaceId String @db.Uuid
+ campaignId String @db.Uuid
+ contactId String @db.Uuid
+ status CampaignMessageStatus @default(QUEUED)
+ errorCode String?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ campaign Campaign @relation(fields:[campaignId],references:[id],onDelete:Cascade)
+ workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
+ @@unique([campaignId,contactId])
+ @@index([workspaceId,status])
+}
+
+model Conversation {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  contactId String @db.Uuid
+  status ConversationStatus @default(OPEN)
+  lastInboundAt DateTime?
+  lastAiReplyAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  messages Message[]
+  @@unique([workspaceId, contactId])
+  @@index([workspaceId, status])
+}
+
+model Message {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  conversationId String @db.Uuid
+  direction MessageDirection
+  body String @db.Text
+  providerMessageId String? @unique
+  createdAt DateTime @default(now())
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  @@index([workspaceId, conversationId, createdAt])
+}
+
+model AiReplyLog {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  conversationId String @db.Uuid
+  promptTokens Int
+  completionTokens Int
+  latencyMs Int
+  costMinorUnits Int
+  createdAt DateTime @default(now())
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@index([workspaceId, createdAt])
+}
+
+model Lead {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  contactId String @db.Uuid
+  need String @db.Text
+  createdAt DateTime @default(now())
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@index([workspaceId, createdAt])
+}
+
+model AdLead {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  contactId String @db.Uuid
+  sourceAdId String
+  sourceUrl String?
+  headline String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  @@unique([workspaceId, contactId, sourceAdId])
+  @@index([workspaceId, createdAt])
+  @@map("ad_lead")
+}
+
+model Wallet {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @unique @db.Uuid
+  balanceMinorUnits Int @default(100000)
+  currency String @default("INR")
+  updatedAt DateTime @updatedAt
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model WalletTransaction {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  amountMinorUnits Int
+  type String
+  reference String?
+  createdAt DateTime @default(now())
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@index([workspaceId, createdAt])
+}
+
+model Membership {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  workspaceId String @db.Uuid
+  role Role
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@unique([userId, workspaceId])
+  @@index([workspaceId])
+}
+
+model RefreshToken {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  tokenHash String @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model WhatsAppAccount {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  phoneNumberId String @unique
+  wabaId String
+  encryptedAccessToken String
+  tokenIv String
+  tokenAuthTag String
+  status String @default("CONNECTED")
+  verificationMode String @default("mock")
+  displayPhoneNumber String?
+  verifiedName String?
+  nameStatus String?
+  codeVerificationStatus String?
+  metaStatus String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@unique([workspaceId, phoneNumberId])
+  @@index([workspaceId])
+}
+
+model WebhookEvent {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  eventKey String @unique
+  payload Json
+  receivedAt DateTime @default(now())
+  processedAt DateTime?
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@index([workspaceId, receivedAt])
+}
