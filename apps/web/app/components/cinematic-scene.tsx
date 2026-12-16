@@ -22,6 +22,7 @@ function Sculpture() {
   const particles = useRef<THREE.InstancedMesh>(null);
   const pointer = useRef({ x: 0, y: 0 });
   const scroll = useRef(0);
+  const elapsed = useRef(0);
   const bubble = useMemo(bubbleGeometry, []);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const specks = useMemo(() => Array.from({ length: 80 }, (_, i) => ({ x: Math.sin(i * 13.7) * 4.3, y: Math.cos(i * 22.1) * 3, z: Math.sin(i * 49.3) * 2.2 - 1.5, size: .014 + (i % 5) * .006, speed: .06 + i % 5 * .018 })), []);
@@ -31,8 +32,9 @@ function Sculpture() {
     window.addEventListener("pointermove", move, { passive: true }); window.addEventListener("scroll", onScroll, { passive: true });
     return () => { window.removeEventListener("pointermove", move); window.removeEventListener("scroll", onScroll); bubble.dispose(); };
   }, [bubble]);
-  useFrame(({ clock }, delta) => {
-    const t = clock.elapsedTime;
+  useFrame((_state, delta) => {
+    elapsed.current += Math.min(delta, .05);
+    const t = elapsed.current;
     if (group.current) {
       group.current.rotation.y = THREE.MathUtils.damp(group.current.rotation.y, pointer.current.x * .35 + scroll.current * 1.6 + t * .07, 2, delta);
       group.current.rotation.x = THREE.MathUtils.damp(group.current.rotation.x, pointer.current.y * .18 + .12, 2, delta);
