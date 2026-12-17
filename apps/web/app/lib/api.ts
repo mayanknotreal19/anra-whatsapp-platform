@@ -4,6 +4,8 @@ function browserApiBaseUrl(): string {
   if (typeof window === "undefined") return apiBaseUrl;
   const url = new URL(apiBaseUrl, window.location.origin);
   const localHosts = ["localhost", "127.0.0.1"];
+  // In production the Next.js proxy keeps authentication cookies same-site.
+  if (process.env.NODE_ENV === "production" && !localHosts.includes(url.hostname)) return "/api/v1";
   if (localHosts.includes(url.hostname) && localHosts.includes(window.location.hostname)) {
     url.hostname = window.location.hostname;
   }

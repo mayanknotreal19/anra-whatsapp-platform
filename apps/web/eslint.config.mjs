@@ -1,4 +1,4 @@
-import { FlatCompat } from "@eslint/eslintrc";
-const compat = new FlatCompat({ baseDirectory: import.meta.dirname });
-const config = [{ ignores: [".next/**", "next-env.d.ts", "node_modules/**"] }, ...compat.extends("next/core-web-vitals", "next/typescript"), { rules: { "@next/next/no-html-link-for-pages": "off" } }];
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTypescript from "eslint-config-next/typescript";
+const config = [{ ignores: [".next/**", "next-env.d.ts", "node_modules/**"] }, ...nextVitals, ...nextTypescript, { rules: { "@next/next/no-html-link-for-pages": "off" } }];
 export default config;

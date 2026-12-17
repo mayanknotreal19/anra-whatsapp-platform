@@ -1,10 +1,9 @@
 import { z } from "zod";
 
 export const toolCallSchema = z.discriminatedUnion("name", [
-  z.object({ name: z.literal("save_lead"), arguments: z.object({ name: z.string().trim().min(1).max(100), phone: z.string().trim().min(3).max(30), need: z.string().trim().min(1).max(1000) }) }),
-  z.object({ name: z.literal("tag_contact"), arguments: z.object({ tag: z.string().trim().min(1).max(50) }) }),
-  z.object({ name: z.literal("request_human_handoff"), arguments: z.object({ reason: z.string().trim().min(1).max(500) }) }),
-  z.object({ name: z.literal("send_template"), arguments: z.object({ template_id: z.string().uuid() }) })
+  z.object({ name: z.literal("save_lead"), arguments: z.object({ name: z.string().trim().min(1).max(100), phone: z.string().trim().regex(/^\+[1-9]\d{7,14}$/), need: z.string().trim().min(1).max(1000) }).strict() }).strict(),
+  z.object({ name: z.literal("tag_contact"), arguments: z.object({ tag: z.string().trim().min(1).max(50) }).strict() }).strict(),
+  z.object({ name: z.literal("request_human_handoff"), arguments: z.object({ reason: z.string().trim().min(1).max(500) }).strict() }).strict()
 ]);
 export type ToolCall = z.infer<typeof toolCallSchema>;
 export const toolDefinitions = [

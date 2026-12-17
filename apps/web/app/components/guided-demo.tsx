@@ -41,7 +41,7 @@ function ProductPreview({ index }: { index: number }) {
     <div className="showcase-input-label">SELECT A DATE</div><div className="showcase-date-options" aria-label="Example dates">{dates.map((item) => <button type="button" key={item} className={date === item ? "selected" : ""} aria-pressed={date === item} onClick={() => { setDate(item); setScheduled(false); }}><span>{item.split(" ")[0]}</span><strong>{item.split(" ")[1]}</strong></button>)}</div>
     <div className="showcase-time"><span><Icon name="clock" size={16} /> 6:00 PM IST</span><Icon name="chevronDown" size={15} /></div>
     <button type="button" className="showcase-mock-button" onClick={() => setScheduled(true)}>Schedule <Icon name="arrowRight" size={15} /></button>
-    {scheduled && <p className="showcase-preview-note" role="status">Preview only — no campaign was scheduled.</p>}
+    {scheduled && <p className="showcase-preview-note" role="status">Preview only. No campaign was scheduled.</p>}
   </div></div>;
 }
 

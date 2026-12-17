@@ -1,4 +1,21 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+
+const timestamp = z.string().regex(/^\d{1,12}$/);
+const messageSchema = z.object({ id: z.string().min(1).max(256), from: z.string().regex(/^\d{8,15}$/), timestamp }).passthrough();
+const statusSchema = z.object({ id: z.string().min(1).max(256), timestamp }).passthrough();
+const payloadSchema = z.object({ entry: z.array(z.object({ changes: z.array(z.object({ value: z.object({ metadata: z.object({ phone_number_id: z.string().regex(/^\d{1,100}$/) }).passthrough(), messages: z.array(messageSchema).max(1000).optional(), statuses: z.array(statusSchema).max(1000).optional() }).passthrough() }).passthrough()).min(1).max(1000) }).passthrough()).min(1).max(1000) }).passthrough();
+
+export function isFreshWebhookPayload(payload: unknown, now = Date.now()): boolean {
+  const parsed = payloadSchema.safeParse(payload);
+  if (!parsed.success) return false;
+  const oldest = now - 7 * 24 * 60 * 60 * 1000;
+  const latest = now + 5 * 60 * 1000;
+  return parsed.data.entry.every((entry) => entry.changes.every(({ value }) => [...(value.messages ?? []), ...(value.statuses ?? [])].every((event) => {
+    const time = Number(event.timestamp) * 1000;
+    return Number.isSafeInteger(time) && time >= oldest && time <= latest;
+  })));
+}
 
 export const verifyMetaSignature = (rawBody: Buffer, receivedSignature: string | undefined, appSecret: string): boolean => {
   if (!receivedSignature?.startsWith("sha256=") || !appSecret) return false;

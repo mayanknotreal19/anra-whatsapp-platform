@@ -1,10 +1,12 @@
 import { buildApp } from "./app.js";
-import { getConfig } from "./config.js";
+import { getConfig, type AppConfig } from "./config.js";
 import { prisma } from "./prisma.js";
 import { startWebhookWorker } from "./whatsapp/queue.js";
 import { startCampaignWorker } from "./marketing/campaign-queue.js";
 
-const config = getConfig();
+let config: AppConfig;
+try { config = getConfig(); }
+catch (error) { console.error(error instanceof Error ? error.message : "Invalid API configuration."); process.exit(1); }
 const app = await buildApp(config);
 const worker = startWebhookWorker(config.REDIS_URL, config);
 const campaignWorker = startCampaignWorker(config);

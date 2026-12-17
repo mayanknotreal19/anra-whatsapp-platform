@@ -31,7 +31,7 @@ Meta Cloud API connection is added in step 2. Do not commit `.env` or provider t
 
 Create separate API and web services from this repository, with each service's root directory set to the repository root. Add Railway PostgreSQL and Redis services and connect them to the API.
 
-- API build: `npm ci && npm run prisma:generate -w @anra/api && npm run build -w @anra/api`
+- API build: `npm ci && npm run build --workspace=@anra/api` (also builds the shared workspace and generates the Prisma client)
 - API start: `npm run prisma:migrate -w @anra/api && npm run start -w @anra/api`
 - Web build: `npm ci && npm run build -w @anra/web`
 - Web start: `npm run start -w @anra/web`
@@ -41,6 +41,34 @@ Set the API's `NODE_ENV=production`, `DATABASE_URL` and `REDIS_URL` from the Rai
 Set `NEXT_PUBLIC_API_BASE_URL` on the web service **at build time** to the browser-accessible API URL, including `/api/v1`, for example `https://api.example.up.railway.app/api/v1`. Rebuild the web service whenever this value changes. The API health check is `/health`. If using a Meta test number, configure the Meta secrets and use the API's public HTTPS `/api/v1/whatsapp/webhook` URL.
 
 The production refresh cookie uses `SameSite=None; Secure` for separate web and API origins; browsers that block third-party cookies may still prevent refresh. Prefer a common first-party domain when possible. The real WhatsApp outbound adapter and payments are not implemented; see `PRODUCTION_TODO.md` before using live workflows.
+
+### API environment variables
+
+The API requires both PostgreSQL and Redis, including in mock mode. Add those services in Railway and reference their connection URLs in the API service; an unset or invalid required variable stops startup with its name and expected format, without printing its value. Apply migrations with `npm run prisma:migrate --workspace=@anra/api` as a deployment step before starting the new release; the start script itself runs only the compiled server. `/health` is a lightweight process liveness check, not a database or Redis readiness check.
+
+| Variable | Requirement / default | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | Required, PostgreSQL URL | PostgreSQL connection used by Prisma. |
+| `REDIS_URL` | Required, `redis://` or `rediss://` | Redis connection used by BullMQ workers. |
+| `JWT_ACCESS_SECRET` | Required, at least 32 characters | Signs access tokens; use a unique random secret. |
+| `JWT_REFRESH_SECRET` | Required, at least 32 characters | Signs refresh tokens; use a different random secret. |
+| `TOKEN_ENCRYPTION_KEY` | Required, 64 hexadecimal characters | Encrypts saved Meta access tokens. |
+| `PORT` | Railway supplies it; otherwise `4000` | Port on which the API listens on `0.0.0.0`. |
+| `NODE_ENV` | Set to `production` on Railway; otherwise `development` | Enables production cookie and logging behavior. |
+| `WEB_ORIGIN` | Defaults to `http://localhost:3000` | Exact web origin for production CORS when `CORS_ORIGINS` is not set. |
+| `CORS_ORIGINS` | Optional | Comma-separated exact web origins allowed to send credentialed requests; overrides `WEB_ORIGIN`. |
+| `WHATSAPP_MODE` | `mock` | Use `live` to verify account credentials against Meta. Live outbound delivery is not implemented. |
+| `META_APP_SECRET` | Required in live WhatsApp mode | Verifies incoming webhook signatures. |
+| `META_WEBHOOK_VERIFY_TOKEN` | Required in live WhatsApp mode | Shared verification token configured in Meta. |
+| `META_GRAPH_API_VERSION` | `v23.0` | Meta Graph API version. |
+| `LLM_PROVIDER` | `mock` | Select `mock`, `openai`, or `gemini`. |
+| `LLM_API_KEY` | Required for `openai` or `gemini` | Server-side provider key. |
+| `LLM_MODEL` | `gemini-2.5-flash` | Provider model; set a compatible model when using OpenAI. |
+| `AI_REPLY_MAX_TOKENS` | `250` | Maximum model output tokens. |
+| `AI_REPLY_COST_MINOR_UNITS` | `25` | Demo wallet charge per AI reply, in minor currency units. |
+| `MESSAGE_PRICE_MINOR_UNITS` | `50` | Demo wallet charge per campaign recipient, in minor currency units. |
+
+`DEMO_EMAIL` and `DEMO_PASSWORD` are read only by the optional demo seed, which should not be run in production. `NEXT_PUBLIC_API_BASE_URL` is a web build variable, not an API variable. No public API domain is needed just for the API process to start or for private service-to-service traffic. A browser connecting directly to a separate API service, or Meta sending webhooks, needs a reachable HTTPS API URL (or a same-origin reverse proxy); Railway's private hostnames are not browser- or Meta-accessible.
 
 ## Demo capabilities and modes
 

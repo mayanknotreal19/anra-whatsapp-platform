@@ -32,7 +32,7 @@ function World() {
   const group = useRef<THREE.Group>(null);
   const particles = useRef<THREE.InstancedMesh>(null);
   const pointer = useRef({ x: 0, y: 0 });
-  const geometry = useMemo(makeBubble, []);
+  const geometry = useMemo(() => makeBubble(), []);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const points = useMemo(() => Array.from({ length: 84 }, (_, i) => ({
     x: Math.sin(i * 78.23) * 4.6,

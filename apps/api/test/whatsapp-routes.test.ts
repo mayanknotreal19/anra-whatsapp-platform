@@ -23,7 +23,7 @@ async function createApp(overrides: Partial<AppConfig> = {}) {
   return app;
 }
 const signedHeaders = (body: string) => ({ "content-type": "application/json", "x-hub-signature-256": `sha256=${createHmac("sha256", config.META_APP_SECRET).update(body).digest("hex")}` });
-const change = (phone: string, ids: string[]) => ({ field: "messages", value: { metadata: { phone_number_id: phone }, messages: ids.map((id) => ({ id, from: "919999999999", text: { body: id } })) } });
+const change = (phone: string, ids: string[]) => ({ field: "messages", value: { metadata: { phone_number_id: phone }, messages: ids.map((id) => ({ id, from: "919999999999", timestamp: String(Math.floor(Date.now() / 1000)), text: { body: id } })) } });
 
 beforeEach(() => { vi.resetAllMocks(); mocks.accountFindUnique.mockResolvedValue(null); mocks.accountFindMany.mockResolvedValue([]); mocks.eventCreate.mockResolvedValue({ id: "event-1", processedAt: null }); mocks.eventFindUnique.mockResolvedValue(null); mocks.enqueue.mockResolvedValue(undefined); });
 afterEach(() => vi.unstubAllGlobals());
@@ -86,7 +86,7 @@ describe("WhatsApp webhook", () => {
   it("partitions multiple entries and changes by workspace and skips unknown numbers", async () => {
     mocks.accountFindMany.mockResolvedValue([{ phoneNumberId: "11", workspaceId }, { phoneNumberId: "22", workspaceId: otherWorkspace }, { phoneNumberId: "33", workspaceId }]);
     mocks.eventCreate.mockResolvedValueOnce({ id: "event-a", processedAt: null }).mockResolvedValueOnce({ id: "event-b", processedAt: null });
-    const body = JSON.stringify({ entry: [{ id: "waba-a", changes: [change("11", ["a1", "a2"]), change("22", ["b1"])] }, { id: "waba-b", changes: [change("33", ["a3"]), change("unknown", ["ignored"])] }] });
+    const body = JSON.stringify({ entry: [{ id: "waba-a", changes: [change("11", ["a1", "a2"]), change("22", ["b1"])] }, { id: "waba-b", changes: [change("33", ["a3"]), change("44", ["ignored"])] }] });
     const app = await createApp();
     try {
       const response = await app.inject({ method: "POST", url: "/webhook", payload: body, headers: signedHeaders(body) });
@@ -102,6 +102,16 @@ describe("WhatsApp webhook", () => {
     mocks.accountFindMany.mockResolvedValue([{ phoneNumberId: "11", workspaceId }]); mocks.eventCreate.mockRejectedValue({ code: "P2002" }); mocks.eventFindUnique.mockResolvedValue({ id: "existing", processedAt: null });
     const body = JSON.stringify({ entry: [{ changes: [change("11", ["a1"])] }] }); const app = await createApp();
     try { expect((await app.inject({ method: "POST", url: "/webhook", payload: body, headers: signedHeaders(body) })).statusCode).toBe(200); expect(mocks.enqueue).toHaveBeenCalledWith("existing", config.REDIS_URL); mocks.eventFindUnique.mockResolvedValue({ id: "existing", processedAt: new Date() }); await app.inject({ method: "POST", url: "/webhook", payload: body, headers: signedHeaders(body) }); expect(mocks.enqueue).toHaveBeenCalledTimes(1); } finally { await app.close(); }
+  });
+  it("rejects stale or malformed signed payloads", async () => {
+    const stale = change("11", ["a1"]); stale.value.messages[0].timestamp = "1";
+    const app = await createApp();
+    try {
+      for (const body of [JSON.stringify({ entry: [{ changes: [stale] }] }), JSON.stringify({ entry: "invalid" })]) {
+        expect((await app.inject({ method: "POST", url: "/webhook", payload: body, headers: signedHeaders(body) })).statusCode).toBe(400);
+      }
+      expect(mocks.eventCreate).not.toHaveBeenCalled();
+    } finally { await app.close(); }
   });
   it("honors a legacy deduplication key while still routing a batch to another workspace", async () => {
     mocks.accountFindMany.mockResolvedValue([{ phoneNumberId: "11", workspaceId }, { phoneNumberId: "22", workspaceId: otherWorkspace }]);

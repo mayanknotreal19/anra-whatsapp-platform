@@ -13,7 +13,9 @@ const hashRefreshToken = (token: string) => createHash("sha256").update(token).d
 
 export async function authRoutes(app: FastifyInstance) {
   const service = new AuthService(prisma);
-  const cookieOptions = { httpOnly: true, sameSite: app.config.NODE_ENV === "production" ? "none" as const : "lax" as const, secure: app.config.NODE_ENV === "production", path: "/api/v1/auth" };
+  const cookieOptions = { httpOnly: true, sameSite: "lax" as const, secure: app.config.NODE_ENV === "production", path: "/api/v1/auth" };
+  const allowedOrigins = app.config.CORS_ORIGINS?.split(",").map((origin) => origin.trim()).filter(Boolean) ?? (app.config.NODE_ENV === "production" ? [app.config.WEB_ORIGIN] : ["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:3100", "http://127.0.0.1:3100"]);
+  const trustedOrigin = (origin: string | undefined) => Boolean(origin && allowedOrigins.includes(origin));
   const issue = async (identity: SessionIdentity, reply: FastifyReply) => {
     const payload: TokenPayload = { sub: identity.userId, workspaceId: identity.workspaceId, role: identity.role, email: identity.email, name: identity.name, workspaceName: identity.workspaceName, jti: randomUUID() };
     const accessToken = await reply.jwtSign(payload, { expiresIn: "15m" });
@@ -34,21 +36,27 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   app.post("/refresh", async (request, reply) => {
+    if (!trustedOrigin(request.headers.origin)) return reply.code(403).send({ message: "Untrusted request origin" });
     const token = request.cookies[REFRESH_COOKIE];
     if (!token) return reply.code(401).send({ message: "Refresh token required" });
     try {
       const payload = await (request as unknown as RefreshRequest).refreshVerify({ onlyCookie: true });
       const revoked = await prisma.refreshToken.updateMany({ where: { userId: payload.sub, tokenHash: hashRefreshToken(token), revokedAt: null, expiresAt: { gt: new Date() } }, data: { revokedAt: new Date() } });
-      if (revoked.count !== 1) throw new Error("Refresh token not recognised");
+      if (revoked.count !== 1) {
+        // A correctly signed, previously consumed token indicates possible reuse.
+        await prisma.refreshToken.updateMany({ where: { userId: payload.sub, revokedAt: null }, data: { revokedAt: new Date() } });
+        throw new Error("Refresh token not recognised");
+      }
       return reply.send(await issue({ userId: payload.sub, workspaceId: payload.workspaceId, role: payload.role as SessionIdentity["role"], email: payload.email, name: payload.name, workspaceName: payload.workspaceName }, reply));
-    } catch (error) {
-      request.log.warn({ error, reason: error instanceof Error ? error.message : "unknown" }, "refresh token rejected");
+    } catch {
+      request.log.warn("refresh token rejected");
       reply.clearCookie(REFRESH_COOKIE, cookieOptions);
       return reply.code(401).send({ message: "Invalid or expired refresh token" });
     }
   });
 
   app.post("/logout", async (request, reply) => {
+    if (!trustedOrigin(request.headers.origin)) return reply.code(403).send({ message: "Untrusted request origin" });
     const token = request.cookies[REFRESH_COOKIE];
     if (token) await prisma.refreshToken.updateMany({ where: { tokenHash: hashRefreshToken(token), revokedAt: null }, data: { revokedAt: new Date() } });
     reply.clearCookie(REFRESH_COOKIE, cookieOptions);

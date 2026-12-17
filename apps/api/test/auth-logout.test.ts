@@ -16,11 +16,11 @@ it("revokes the hashed refresh cookie on logout and clears it", async () => {
   await app.register(cookie);
   await app.register(authRoutes);
   try {
-    const response = await app.inject({ method: "POST", url: "/logout", headers: { cookie: "anra_refresh=secret-token" } });
+    const response = await app.inject({ method: "POST", url: "/logout", headers: { cookie: "anra_refresh=secret-token", origin: "http://localhost:3000" } });
     expect(response.statusCode).toBe(204);
     expect(mocks.revoke).toHaveBeenCalledWith({ where: { tokenHash: createHash("sha256").update("secret-token").digest("hex"), revokedAt: null }, data: { revokedAt: expect.any(Date) } });
     expect(response.headers["set-cookie"]).toContain("anra_refresh=");
-    await app.inject({ method: "POST", url: "/logout" });
+    await app.inject({ method: "POST", url: "/logout", headers: { origin: "http://localhost:3000" } });
     expect(mocks.revoke).toHaveBeenCalledTimes(1);
   } finally { await app.close(); }
 });

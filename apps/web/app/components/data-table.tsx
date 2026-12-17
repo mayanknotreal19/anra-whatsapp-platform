@@ -14,9 +14,9 @@ export function useTableData<T>(path: string, delay = 0) {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError("");
     const timer = window.setTimeout(() => {
+      setLoading(true);
+      setError("");
       apiFetch<T>(path)
         .then((result) => {
           if (active) setData(result);

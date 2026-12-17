@@ -5,9 +5,9 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../prisma.js";
 import { encryptSecret } from "./crypto.js";
 import { enqueueWebhookEvent } from "./queue.js";
-import { getWebhookChanges, verifyMetaSignature } from "./webhook.js";
+import { getWebhookChanges, isFreshWebhookPayload, verifyMetaSignature } from "./webhook.js";
 
-const accountSchema = z.object({ phoneNumberId: z.string().trim().regex(/^\d{1,100}$/), wabaId: z.string().trim().min(1).max(100), accessToken: z.string().trim().min(10).max(4096) });
+const accountSchema = z.object({ phoneNumberId: z.string().trim().regex(/^\d{1,100}$/), wabaId: z.string().trim().min(1).max(100), accessToken: z.string().trim().min(10).max(4096) }).strict();
 const verificationSchema = z.object({ "hub.mode": z.literal("subscribe"), "hub.verify_token": z.string(), "hub.challenge": z.string() });
 const metaPhoneSchema = z.object({ id: z.string(), display_phone_number: z.string().nullish(), verified_name: z.string().nullish(), name_status: z.string().nullish(), code_verification_status: z.string().nullish(), status: z.string().nullish() });
 const accountSelect = { phoneNumberId: true, wabaId: true, status: true, verificationMode: true, displayPhoneNumber: true, verifiedName: true, nameStatus: true, codeVerificationStatus: true, metaStatus: true, updatedAt: true } as const;
@@ -28,7 +28,7 @@ export async function whatsappRoutes(app: FastifyInstance) {
         const url = new URL(`https://graph.facebook.com/${app.config.META_GRAPH_API_VERSION}/${encodeURIComponent(input.phoneNumberId)}`);
         url.searchParams.set("fields", "id,display_phone_number,verified_name,name_status,code_verification_status,status");
         let response: Response;
-        try { response = await fetch(url, { headers: { Authorization: `Bearer ${input.accessToken}` }, signal: AbortSignal.timeout(10_000) }); }
+        try { response = await fetch(url, { headers: { Authorization: `Bearer ${input.accessToken}` }, signal: AbortSignal.timeout(10_000), redirect: "error" }); }
         catch { return reply.code(502).send({ message: "Could not reach Meta to verify the WhatsApp number. Please try again." }); }
         if (!response.ok) {
           if ([400, 401, 403, 404].includes(response.status)) return reply.code(400).send({ message: "Meta rejected the phone number ID or access token. Check the details and permissions, then try again." });
@@ -60,6 +60,7 @@ export async function whatsappRoutes(app: FastifyInstance) {
     const rawBody = request.rawBody ? Buffer.from(request.rawBody) : undefined;
     const signature = request.headers["x-hub-signature-256"];
     if (!rawBody || !verifyMetaSignature(rawBody, typeof signature === "string" ? signature : undefined, app.config.META_APP_SECRET)) return reply.code(401).send({ message: "Invalid webhook signature" });
+    if (!isFreshWebhookPayload(request.body)) return reply.code(400).send({ message: "Malformed or stale webhook payload" });
     const changes = getWebhookChanges(request.body);
     if (!changes.length) return reply.code(200).send();
     const accounts = await prisma.whatsAppAccount.findMany({ where: { phoneNumberId: { in: [...new Set(changes.map((change) => change.phoneNumberId))] } }, select: { phoneNumberId: true, workspaceId: true } });

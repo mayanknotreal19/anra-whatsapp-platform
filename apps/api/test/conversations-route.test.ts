@@ -6,7 +6,7 @@ vi.mock("../src/prisma.js", () => ({ prisma: { conversation: { findMany: mocks.c
 import { conversationRoutes } from "../src/whatsapp/conversations.js";
 
 const workspaceId = "00000000-0000-0000-0000-000000000001";
-const conversationId = "00000000-0000-0000-0000-000000000002";
+const conversationId = "00000000-0000-4000-8000-000000000002";
 async function createApp() {
   const app = Fastify();
   app.decorate("authenticate", async (request) => { request.user = { sub: "user", workspaceId, role: "OWNER", email: "owner@example.test", name: "Owner", workspaceName: "Test", iat: 0, exp: 0 }; });

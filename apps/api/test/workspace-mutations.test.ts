@@ -10,7 +10,7 @@ vi.mock("../src/marketing/campaign-queue.js", () => ({ enqueueCampaignMessage: v
 import { marketingRoutes } from "../src/marketing/routes.js";
 
 const workspaceId = "00000000-0000-0000-0000-000000000001";
-const id = "00000000-0000-0000-0000-000000000002";
+const id = "00000000-0000-4000-8000-000000000002";
 const input = { name: "Asha", phone: "+919876543210", tags: ["customer"], optInStatus: "OPTED_IN", optInSource: "Website" };
 async function createApp(role = "OWNER") {
   const app = Fastify();
@@ -21,6 +21,13 @@ async function createApp(role = "OWNER") {
 beforeEach(() => vi.resetAllMocks());
 
 describe("workspace mutations", () => {
+  it("blocks non-owners from changing the alert number", async () => {
+    for (const role of ["ADMIN", "AGENT"]) {
+      const app = await createApp(role);
+      try { expect((await app.inject({ method: "PUT", url: "/handoff-settings", payload: { alertWhatsappNumber: "+919876543210" } })).statusCode).toBe(403); }
+      finally { await app.close(); }
+    }
+  });
   it("edits owned contacts and records opt-in when consent changes", async () => {
     db.contactFind.mockResolvedValue({ id, workspaceId, optInStatus: "UNKNOWN", optInAt: null });
     db.contactUpdate.mockResolvedValue({ id, ...input });

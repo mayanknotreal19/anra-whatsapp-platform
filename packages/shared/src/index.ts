@@ -8,10 +8,10 @@ export const signUpSchema = z.object({
   password: z.string().min(12).max(128),
   name: z.string().trim().min(1).max(100),
   workspaceName: z.string().trim().min(2).max(100)
-});
+}).strict();
 export type SignUpInput = z.infer<typeof signUpSchema>;
 
-export const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1).max(128) });
+export const loginSchema = z.object({ email: z.string().email().max(320), password: z.string().min(1).max(128) }).strict();
 export type LoginInput = z.infer<typeof loginSchema>;
 
 export const apiUserSchema = z.object({ id: z.string().uuid(), email: z.string().email(), name: z.string(), workspaceId: z.string().uuid(), workspaceName: z.string(), role: roleSchema });

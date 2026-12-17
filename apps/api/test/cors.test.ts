@@ -10,10 +10,15 @@ const base = {
 } as AppConfig;
 
 describe("credentialed CORS", () => {
+  it("exposes a lightweight health endpoint", async () => {
+    const app = await buildApp(base);
+    try { const response = await app.inject("/health"); expect(response.statusCode).toBe(200); expect(response.json()).toEqual({ status: "ok" }); }
+    finally { await app.close(); }
+  });
   it("returns validation errors for invalid flow requests and allows DELETE preflight", async () => {
     const app = await buildApp(base);
     try {
-      const token = app.jwt.sign({ sub: "user", workspaceId: "00000000-0000-0000-0000-000000000001", role: "OWNER" });
+      const token = app.jwt.sign({ sub: "user", workspaceId: "00000000-0000-0000-0000-000000000001", role: "OWNER" }, { expiresIn: "15m" });
       const invalid = await app.inject({ method: "POST", url: "/api/v1/flows", headers: { authorization: `Bearer ${token}` }, payload: { keyword: "", replyMessage: "" } });
       expect(invalid.statusCode).toBe(400);
       const preflight = await app.inject({ method: "OPTIONS", url: "/api/v1/contacts/abc", headers: { origin: "http://localhost:3000", "access-control-request-method": "DELETE" } });

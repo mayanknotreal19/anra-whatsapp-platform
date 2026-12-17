@@ -9,6 +9,7 @@ import { apiFetch } from "../lib/api";
 type Config = { active: boolean; systemInstructions: string };
 type Flow = { id: string; keyword: string; replyMessage: string; handoff: boolean; active: boolean };
 type Entry = { kind: "customer" | "agent" | "notice"; text: string };
+type PendingAction = { id: string; payload: { name: string; arguments: Record<string, string> } };
 const requestError = (error: unknown) =>
   error instanceof Error ? error.message : "The request could not be completed.";
 
@@ -264,6 +265,28 @@ function KeywordFlows() {
   );
 }
 
+function PendingActions() {
+  const toast = useToast();
+  const [actions, setActions] = useState<PendingAction[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  async function load() {
+    try { const result = await apiFetch<{ actions: PendingAction[] }>("/agent/actions"); setActions(result.actions); }
+    catch (error) { toast(requestError(error), "error"); }
+  }
+  useEffect(() => {
+    let active = true;
+    apiFetch<{ actions: PendingAction[] }>("/agent/actions").then((result) => { if (active) setActions(result.actions); }).catch((error) => { if (active) toast(requestError(error), "error"); });
+    return () => { active = false; };
+  }, [toast]);
+  async function confirm(id: string) {
+    setBusy(id);
+    try { await apiFetch(`/agent/actions/${id}/confirm`, { method: "POST" }); await load(); toast("Action approved.", "success"); }
+    catch (error) { toast(requestError(error), "error"); }
+    finally { setBusy(null); }
+  }
+  return <section className="panel af-form"><h2>AI actions awaiting approval</h2><p>Review suggested changes before they are applied to your workspace.</p>{actions.length === 0 ? <p>No actions awaiting approval.</p> : <ul>{actions.map((action) => <li key={action.id}><strong>{action.payload.name.replaceAll("_", " ")}</strong><dl>{Object.entries(action.payload.arguments).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl><button className="btn secondary" disabled={busy !== null} onClick={() => void confirm(action.id)}>Approve action</button></li>)}</ul>}</section>;
+}
+
 export default function ChatbotPage() {
   const toast = useToast();
   const [config, setConfig] = useState<Config | null>(null);
@@ -292,7 +315,7 @@ export default function ChatbotPage() {
     try {
       const data = await apiFetch<{ config: Config }>("/agent", {
         method: "PUT",
-        body: JSON.stringify(config),
+        body: JSON.stringify({ active: config.active, systemInstructions: config.systemInstructions }),
       });
       setConfig(data.config);
       toast("AI agent configuration saved.", "success");
@@ -321,7 +344,7 @@ export default function ChatbotPage() {
           <form className="panel af-form" onSubmit={save}>
             <div className="af-header">
               <span className="af-icon">
-                <Icon name="sparkles" size={22} />
+                <Icon name="message" size={22} />
               </span>
               <div>
                 <h2>AI agent mode</h2>
@@ -370,6 +393,7 @@ export default function ChatbotPage() {
           <DemoChat />
         </section>
         <KeywordFlows />
+        <PendingActions />
       </div>
     </>
   );

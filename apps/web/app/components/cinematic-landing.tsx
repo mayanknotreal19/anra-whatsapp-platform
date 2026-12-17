@@ -42,15 +42,15 @@ function Loader() {
   const [done, setDone] = useState(false);
   const [started, setStarted] = useState(false);
   useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { setDone(true); return; }
-    setStarted(true);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { const timer = window.setTimeout(() => setDone(true), 0); return () => window.clearTimeout(timer); }
+    const startFrame = requestAnimationFrame(() => setStarted(true));
     const started = performance.now(); let frame = 0; let timeout = 0;
     const tick = (time: number) => {
       const progress = Math.min((time - started) / 1050, 1); setCount(Math.round(progress * 100));
       if (progress < 1) frame = requestAnimationFrame(tick); else timeout = window.setTimeout(() => setDone(true), 180);
     };
     frame = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(frame); window.clearTimeout(timeout); };
+    return () => { cancelAnimationFrame(startFrame); cancelAnimationFrame(frame); window.clearTimeout(timeout); };
   }, []);
   return <div className={`cin-loader ${started ? "is-started" : ""} ${done ? "is-done" : ""}`} aria-hidden="true"><div><Brand /><span>{String(count).padStart(2, "0")}%</span></div><div className="cin-loader-track"><i style={{ transform: `scaleX(${count / 100})` }} /></div></div>;
 }

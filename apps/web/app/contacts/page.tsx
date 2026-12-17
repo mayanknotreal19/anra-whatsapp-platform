@@ -228,7 +228,7 @@ export default function ContactsPage() {
             </td>
             <td>
               <div className="data-tags">
-                {contact.tags.length ? contact.tags.map((tag, i) => <span key={i}>{tag}</span>) : "—"}
+                {contact.tags.length ? contact.tags.map((tag, i) => <span key={i}>{tag}</span>) : "None"}
               </div>
             </td>
             <td>
@@ -236,7 +236,7 @@ export default function ContactsPage() {
                 {consentLabels[contact.optInStatus]}
               </span>
             </td>
-            <td>{contact.optInSource || "—"}</td>
+            <td>{contact.optInSource || "Not available"}</td>
             <td><div className="data-actions"><button type="button" className="btn secondary" disabled={busy} onClick={() => openEdit(contact)}>Edit</button><button type="button" className="btn secondary" disabled={busy} onClick={() => void removeContact(contact)}>Delete</button></div></td>
           </tr>
         ))}
