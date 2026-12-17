@@ -51,7 +51,7 @@ export default function LeadsPage() {
             <td>
               <ContactLabel name={lead.contact.name} phone={lead.contact.phone} />
             </td>
-            <td>{lead.headline || "Not available"}</td>
+            <td>{lead.headline || "—"}</td>
             <td>{lead.sourceAdId}</td>
             <td>
               <span className="data-status captured">Captured</span>
@@ -69,7 +69,7 @@ export default function LeadsPage() {
                   View source <Icon name="external" size={14} />
                 </a>
               ) : (
-                "Not available"
+                "—"
               )}
             </td>
           </tr>

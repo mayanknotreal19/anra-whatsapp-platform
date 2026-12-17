@@ -39,7 +39,7 @@ export default function WalletPage() {
           {state.loading ? (
             <span className="skeleton data-skeleton" />
           ) : (
-            <strong>{wallet ? money.format(wallet.balanceMinorUnits / 100) : "Not available"}</strong>
+            <strong>{wallet ? money.format(wallet.balanceMinorUnits / 100) : "—"}</strong>
           )}
           <p>Demo balance · Top-ups are disabled</p>
         </article>
@@ -87,7 +87,7 @@ export default function WalletPage() {
               </span>
             </td>
             <td>
-              <code>{transaction.reference || "Not available"}</code>
+              <code>{transaction.reference || "—"}</code>
             </td>
             <td className="data-amount">
               <strong>{money.format(transaction.amountMinorUnits / 100)}</strong>

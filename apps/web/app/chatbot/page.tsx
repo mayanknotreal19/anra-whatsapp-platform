@@ -344,7 +344,7 @@ export default function ChatbotPage() {
           <form className="panel af-form" onSubmit={save}>
             <div className="af-header">
               <span className="af-icon">
-                <Icon name="message" size={22} />
+                <Icon name="sparkles" size={22} />
               </span>
               <div>
                 <h2>AI agent mode</h2>

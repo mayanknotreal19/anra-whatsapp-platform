@@ -1,3 +1,0 @@
-.editorial, .editorial-brand span { font-family: var(--font-anra-serif), serif; }
-.editorial :is(header, nav, button, a, p, small, span, li, dt, dd) { font-family: var(--font-anra-sans), sans-serif; }
-.editorial :is(h1, h2, h3) { font-family: var(--font-anra-serif), serif; }

@@ -52,7 +52,7 @@ export default function AuthForm({ signup = false }: { signup?: boolean }) {
               <Icon name="message" size={52} />
             </span>
             <span>
-              <Icon name="message" size={32} />
+              <Icon name="sparkles" size={32} />
             </span>
           </div>
           <h2>Every conversation in one place.</h2>
@@ -60,7 +60,7 @@ export default function AuthForm({ signup = false }: { signup?: boolean }) {
         </div>
         <section className="panel auth-panel">
           <h1>{signup ? "Create your workspace" : "Welcome back"}</h1>
-          <p>{signup ? "Create a workspace for your team." : "Sign in to your Anra workspace."}</p>
+          <p>{signup ? "Start free with a workspace for your team." : "Sign in to your Anra workspace."}</p>
           <form className="stack" onSubmit={submit}>
             {signup && (
               <>
