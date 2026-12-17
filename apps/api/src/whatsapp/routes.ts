@@ -6,7 +6,7 @@ import { prisma } from "../prisma.js";
 import { decryptSecret, encryptSecret } from "./crypto.js";
 import { enqueueWebhookEvent } from "./queue.js";
 import { getWebhookChanges, isFreshWebhookPayload, verifyMetaSignature } from "./webhook.js";
-import { completeMetaSignup, MetaSignupError, verifyAccountPhone } from "./meta-signup.js";
+import { completeMetaSignup, listApprovedTemplates, MetaSignupError, subscribeAccountWebhook, verifyAccountPhone } from "./meta-signup.js";
 import { closeSignupStateStore, consumeSignupState, issueSignupState, type SignupMode } from "./signup-state.js";
 
 const metaId = z.string().trim().regex(/^\d{1,100}$/);
@@ -31,6 +31,18 @@ function signupMode(app: FastifyInstance): "mock" | "live" | "disabled" {
 
 export async function whatsappRoutes(app: FastifyInstance) {
   app.addHook("onClose", async () => { closeSignupStateStore(); });
+  app.get("/templates", { onRequest: [app.authenticate] }, async (request, reply) => {
+    if (app.config.WHATSAPP_MODE === "mock") return { mode: "mock", templates: [], hasMore: false };
+    const account = await prisma.whatsAppAccount.findFirst({ where: { workspaceId: request.user.workspaceId, verificationMode: "live", status: "CONNECTED" }, orderBy: { updatedAt: "desc" } });
+    if (!account) return reply.code(404).send({ message: "Connect a verified WhatsApp account in Settings first." });
+    try {
+      const token = decryptSecret({ ciphertext: account.encryptedAccessToken, iv: account.tokenIv, authTag: account.tokenAuthTag }, app.config.TOKEN_ENCRYPTION_KEY);
+      return { mode: "live", ...await listApprovedTemplates(app.config.META_GRAPH_API_VERSION, account.wabaId, token) };
+    } catch (error) {
+      if (error instanceof MetaSignupError) return reply.code(error.statusCode).send({ message: error.message });
+      return reply.code(502).send({ message: "Could not read templates. Check the connected account." });
+    }
+  });
   app.get("/account", { onRequest: [app.authenticate] }, async (request) => {
     const account = await prisma.whatsAppAccount.findFirst({ where: { workspaceId: request.user.workspaceId }, orderBy: { updatedAt: "desc" }, select: { ...accountSelect, encryptedAccessToken: true, tokenIv: true, tokenAuthTag: true } });
     if (!account) return { account: null };
@@ -58,6 +70,7 @@ export async function whatsappRoutes(app: FastifyInstance) {
       let metadata: Awaited<ReturnType<typeof verifyAccountPhone>> | undefined;
       if (app.config.WHATSAPP_MODE === "live") {
         metadata = await verifyAccountPhone(app.config.META_GRAPH_API_VERSION, input.wabaId, input.phoneNumberId, input.accessToken);
+        await subscribeAccountWebhook(app.config.META_GRAPH_API_VERSION, input.wabaId, input.accessToken);
       }
       const encrypted = encryptSecret(input.accessToken, app.config.TOKEN_ENCRYPTION_KEY);
       const status = app.config.WHATSAPP_MODE === "mock" ? "DEMO" : verifiedStatus(metadata?.status);

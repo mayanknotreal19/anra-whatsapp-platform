@@ -11,6 +11,11 @@ const campaignSchema = z.object({ name: z.string().trim().min(1).max(100), audie
 
 const requireOwner = (role: string) => role === "OWNER" || role === "ADMIN";
 export async function marketingRoutes(app: FastifyInstance) {
+  // This campaign composer creates free-form broadcasts, not approved Meta templates.
+  // Reject before charging the wallet or queueing any recipients in live mode.
+  app.addHook("preHandler", async (request, reply) => {
+    if (request.method === "POST" && request.routeOptions.url?.endsWith("/campaigns") && app.config.WHATSAPP_MODE === "live") return reply.code(409).send({ message: "Live campaigns require approved Meta templates, which are not available yet." });
+  });
   app.get("/contacts", { onRequest: [app.authenticate] }, async (request) => { const query = request.query as { search?: string; tag?: string; optInStatus?: OptInStatus }; return { contacts: await prisma.contact.findMany({ where: { workspaceId: request.user.workspaceId, ...(query.tag ? { tags: { has: query.tag } } : {}), ...(query.optInStatus ? { optInStatus: query.optInStatus } : {}), ...(query.search ? { OR: [{ name: { contains: query.search, mode: "insensitive" } }, { phone: { contains: query.search } }] } : {}) }, orderBy: { createdAt: "desc" } }) }; });
   app.post("/contacts", { onRequest: [app.authenticate] }, async (request, reply) => { try { const input = contactSchema.parse(request.body); const contact = await prisma.contact.create({ data: { workspaceId: request.user.workspaceId, name: input.name, phone: input.phone, tags: input.tags, optInStatus: input.optInStatus, optInSource: input.optInSource, optInAt: input.optInStatus === OptInStatus.OPTED_IN ? new Date() : null } }); return reply.code(201).send({ contact }); } catch (error) { if (error instanceof ZodError) return reply.code(400).send({ message: "Invalid contact", issues: error.flatten() }); if ((error as { code?: string }).code === "P2002") return reply.code(409).send({ message: "A contact with this phone already exists in this workspace" }); throw error; } });
   app.put("/contacts/:id", { onRequest: [app.authenticate] }, async (request, reply) => {

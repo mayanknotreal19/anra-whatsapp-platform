@@ -25,7 +25,7 @@ The API health endpoint is [http://localhost:4000/health](http://localhost:4000/
 - `apps/web`: Next.js dashboard.
 - `packages/shared`: API contracts, schemas, and shared domain types.
 
-Meta Cloud API connection is added in step 2. Do not commit `.env` or provider tokens.
+For the current connection status, prerequisites, safety limits, and a guided setup, see [LIVE_SETUP.md](LIVE_SETUP.md). Do not commit `.env` or provider tokens.
 
 ## Railway deployment
 
@@ -40,7 +40,7 @@ Set the API's `NODE_ENV=production`, `DATABASE_URL` and `REDIS_URL` from the Rai
 
 Set `NEXT_PUBLIC_API_BASE_URL` on the web service **at build time** to the browser-accessible API URL, including `/api/v1`, for example `https://api.example.up.railway.app/api/v1`. Rebuild the web service whenever this value changes. The API health check is `/health`. If using a Meta test number, configure the Meta secrets and use the API's public HTTPS `/api/v1/whatsapp/webhook` URL.
 
-The production refresh cookie uses `SameSite=Lax; Secure`. The web service proxies `/api/v1` requests to the API so the browser uses a same-origin cookie. The real WhatsApp outbound adapter and payments are not implemented; see `PRODUCTION_TODO.md` before using live workflows.
+The production refresh cookie uses `SameSite=Lax; Secure`. The web service proxies `/api/v1` requests to the API so the browser uses a same-origin cookie. Individually confirmed inbox replies have a guarded live adapter; live campaigns, automatic replies, handoff alerts and payments remain unavailable. See [LIVE_SETUP.md](LIVE_SETUP.md) before using live workflows.
 
 ### API environment variables
 
@@ -131,4 +131,4 @@ The Settings page offers Meta's Embedded Signup v4 for the standard Cloud API fl
 - Live Embedded Signup has not been verified against an approved Meta app or real customer account in this repository. The mock mode is a simulation, not Meta verification.
 - Only the standard Tech Provider Cloud API flow is implemented. WhatsApp Business app coexistence and Solution Partner credit-line sharing are not implemented. Tech Provider customers must attach their own payment method in Meta when required.
 - Meta may issue expiring business tokens. Automatic renewal, account-update lifecycle reconciliation, and proactive token-expiry warnings are not implemented; reconnect or renew according to Meta's requirements.
-- The existing application records outgoing messages but does not yet deliver real WhatsApp campaigns, AI replies or handoff alerts, and payments are not implemented. A verified connection is not proof that billing, review or outbound delivery is ready. Test incoming messages through **Inbox** after Meta sends a signed webhook.
+- Live campaigns, AI replies and handoff alerts are not delivered, and payments are not implemented. Individually confirmed Inbox replies are implemented behind a separate disabled-by-default switch and have not been tested against Meta. A verified connection is not proof that billing, review or outbound delivery is ready. See [LIVE_SETUP.md](LIVE_SETUP.md).

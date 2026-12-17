@@ -20,6 +20,11 @@ export async function enqueueCampaignMessage(campaignMessageId: string, redisUrl
 export const startCampaignWorker = (config: AppConfig) => new Worker<CampaignJob>(queueName, async (job) => {
   const message = await prisma.campaignMessage.findUnique({ where: { id: job.data.campaignMessageId }, include: { campaign: true, workspace: true } });
   if (!message || message.status !== CampaignMessageStatus.QUEUED) return;
+  if (config.WHATSAPP_MODE === "live") {
+    await prisma.campaignMessage.update({ where: { id: message.id }, data: { status: CampaignMessageStatus.FAILED, errorCode: "APPROVED_TEMPLATE_REQUIRED" } });
+    await prisma.campaign.update({ where: { id: message.campaignId }, data: { status: CampaignStatus.BLOCKED } });
+    return;
+  }
   const contact = await prisma.contact.findUnique({ where: { id: message.contactId } });
   if (!contact) { await prisma.campaignMessage.update({ where: { id: message.id }, data: { status: CampaignMessageStatus.FAILED, errorCode: "CONTACT_NOT_FOUND" } }); return; }
   // The production outbound adapter receives this interpolated body. Mock mode progresses through the same persisted status model.

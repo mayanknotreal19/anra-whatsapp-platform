@@ -210,10 +210,27 @@ model Message {
   direction MessageDirection
   body String @db.Text
   providerMessageId String? @unique
+  whatsappPhoneNumberId String?
+  providerTimestamp DateTime?
+  clientRequestId String? @db.Uuid
+  deliveryStatus String @default("RECORDED")
   createdAt DateTime @default(now())
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   @@index([workspaceId, conversationId, createdAt])
+  @@unique([workspaceId, clientRequestId])
+  @@index([workspaceId, conversationId, providerTimestamp])
+}
+
+model WhatsAppDeliveryStatus {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  phoneNumberId String
+  providerMessageId String
+  status String
+  eventTimestamp DateTime
+  @@unique([workspaceId, providerMessageId, status, eventTimestamp])
+  @@index([workspaceId, providerMessageId])
 }
 
 model AiReplyLog {

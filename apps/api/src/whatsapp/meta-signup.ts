@@ -37,6 +37,21 @@ export async function verifyAccountPhone(version: string, wabaId: string, phoneN
   throw new MetaSignupError("The phone number was not found in that WhatsApp Business Account. Check both IDs and your Meta permissions.", 400);
 }
 
+export async function subscribeAccountWebhook(version: string, wabaId: string, token: string): Promise<void> {
+  const result = z.object({ success: z.literal(true) }).safeParse(await graphJson(graphUrl(version, `${wabaId}/subscribed_apps`), { method: "POST", headers: { Authorization: `Bearer ${token}` } }));
+  if (!result.success) throw new MetaSignupError("Meta could not confirm the webhook subscription.");
+}
+
+export async function listApprovedTemplates(version: string, wabaId: string, token: string) {
+  const url = graphUrl(version, `${wabaId}/message_templates`);
+  url.searchParams.set("fields", "name,language,status,category,components");
+  url.searchParams.set("status", "APPROVED");
+  url.searchParams.set("limit", "100");
+  const result = z.object({ data: z.array(z.object({ name: z.string().max(512), language: z.string().max(40), status: z.string(), category: z.string().max(40).optional(), components: z.array(z.object({ type: z.string(), text: z.string().max(4096).optional() }).passthrough()).optional() })).max(100), paging: z.object({ next: z.string().optional() }).optional() }).safeParse(await graphJson(url, { headers: { Authorization: `Bearer ${token}` } }));
+  if (!result.success) throw new MetaSignupError("Meta returned an invalid template list.");
+  return { templates: result.data.data.filter((template) => template.status === "APPROVED").map((template) => ({ name: template.name, language: template.language, category: template.category ?? "", body: template.components?.find((component) => component.type === "BODY")?.text ?? "" })), hasMore: Boolean(result.data.paging?.next) };
+}
+
 export async function completeMetaSignup(config: AppConfig, input: { code: string; wabaId: string; phoneNumberId: string; pin: string }): Promise<{ accessToken: string; phone: MetaPhone }> {
   const version = config.META_EMBEDDED_SIGNUP_GRAPH_VERSION;
   const url = graphUrl(version, "oauth/access_token");
@@ -48,8 +63,7 @@ export async function completeMetaSignup(config: AppConfig, input: { code: strin
   const accessToken = tokenResult.data.access_token;
   const phone = await verifyAccountPhone(version, input.wabaId, input.phoneNumberId, accessToken);
   const headers = { Authorization: `Bearer ${accessToken}` };
-  const subscription = z.object({ success: z.literal(true) }).safeParse(await graphJson(graphUrl(version, `${input.wabaId}/subscribed_apps`), { method: "POST", headers }));
-  if (!subscription.success) throw new MetaSignupError("Meta could not confirm the webhook subscription.");
+  await subscribeAccountWebhook(version, input.wabaId, accessToken);
   const registration = z.object({ success: z.literal(true) }).safeParse(await graphJson(graphUrl(version, `${input.phoneNumberId}/register`), { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ messaging_product: "whatsapp", pin: input.pin }) }));
   if (!registration.success) throw new MetaSignupError("Meta could not confirm the phone number registration.");
   return { accessToken, phone };

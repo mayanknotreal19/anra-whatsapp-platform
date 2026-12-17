@@ -35,7 +35,8 @@ export async function processWebhookEvent(eventId: string, config: AppConfig) {
       const contact = await prisma.contact.upsert({ where: { workspaceId_phone: { workspaceId: event.workspaceId, phone } }, update: {}, create: { workspaceId: event.workspaceId, phone } });
       if (typeof message.referral?.source_id === "string" && message.referral.source_id) await prisma.adLead.upsert({ where: { workspaceId_contactId_sourceAdId: { workspaceId: event.workspaceId, contactId: contact.id, sourceAdId: message.referral.source_id } }, update: { sourceUrl: message.referral.source_url, headline: message.referral.headline }, create: { workspaceId: event.workspaceId, contactId: contact.id, sourceAdId: message.referral.source_id, sourceUrl: message.referral.source_url, headline: message.referral.headline } });
       const conversation = await prisma.conversation.upsert({ where: { workspaceId_contactId: { workspaceId: event.workspaceId, contactId: contact.id } }, update: { lastInboundAt: new Date() }, create: { workspaceId: event.workspaceId, contactId: contact.id, lastInboundAt: new Date() } });
-      try { await prisma.message.create({ data: { workspaceId: event.workspaceId, conversationId: conversation.id, direction: MessageDirection.INBOUND, body, providerMessageId } }); }
+      const providerTimestamp = message.timestamp && /^\d{1,12}$/.test(message.timestamp) ? new Date(Number(message.timestamp) * 1000) : undefined;
+      try { await prisma.message.create({ data: { workspaceId: event.workspaceId, conversationId: conversation.id, direction: MessageDirection.INBOUND, body, providerMessageId, providerTimestamp, whatsappPhoneNumberId: change.phoneNumberId } }); }
       catch (error) { if ((error as { code?: string }).code === "P2002") continue; throw error; }
       // Non-text messages are visible in the inbox but cannot trigger text flows or AI.
       if (!text) continue;
@@ -52,6 +53,15 @@ export async function processWebhookEvent(eventId: string, config: AppConfig) {
           }
         }
       } else await agent.reply(event.workspaceId, phone, text, { inboundRecorded: true });
+    }
+    for (const status of change.statuses) {
+      if (!status.id || !status.timestamp || !["sent", "delivered", "read", "failed"].includes(status.status ?? "")) continue;
+      const eventTimestamp = new Date(Number(status.timestamp) * 1000);
+      if (Number.isNaN(eventTimestamp.getTime())) continue;
+      const value = status.status!.toUpperCase();
+      await prisma.whatsAppDeliveryStatus.upsert({ where: { workspaceId_providerMessageId_status_eventTimestamp: { workspaceId: event.workspaceId, providerMessageId: status.id, status: value, eventTimestamp } }, create: { workspaceId: event.workspaceId, phoneNumberId: change.phoneNumberId, providerMessageId: status.id, status: value, eventTimestamp }, update: {} });
+      const previous = value === "READ" ? ["SENDING", "SENT", "DELIVERED"] : value === "DELIVERED" ? ["SENDING", "SENT"] : value === "SENT" ? ["SENDING"] : ["SENDING", "SENT"];
+      await prisma.message.updateMany({ where: { workspaceId: event.workspaceId, whatsappPhoneNumberId: change.phoneNumberId, providerMessageId: status.id, direction: MessageDirection.OUTBOUND, deliveryStatus: { in: previous } }, data: { deliveryStatus: value } });
     }
   }
   await prisma.webhookEvent.update({ where: { id: event.id }, data: { processedAt: new Date() } });

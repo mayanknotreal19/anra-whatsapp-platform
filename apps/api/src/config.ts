@@ -22,6 +22,7 @@ const configSchema = z.object({
   AI_REPLY_MAX_TOKENS: z.coerce.number().int().min(32).max(1000).default(250),
   AI_REPLY_COST_MINOR_UNITS: z.coerce.number().int().min(0).default(25),
   WHATSAPP_MODE: z.enum(["mock", "live"]).default("mock"),
+  WHATSAPP_LIVE_SEND_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
   MESSAGE_PRICE_MINOR_UNITS: z.coerce.number().int().min(0).default(50),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development")
 }).superRefine((config, context) => {

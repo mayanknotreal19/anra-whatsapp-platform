@@ -26,6 +26,13 @@ export default function CampaignsPage() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [templateInfo, setTemplateInfo] = useState<{ mode: string; templates: { name: string; language: string; category: string; body: string }[]; hasMore: boolean } | null>(null);
+  const [templateError, setTemplateError] = useState("");
+  async function loadTemplates() {
+    setTemplateError("");
+    try { setTemplateInfo(await apiFetch("/whatsapp/templates")); }
+    catch (cause) { setTemplateError(cause instanceof Error ? cause.message : "Could not load templates."); }
+  }
   const open = () => {
     setError("");
     dialog.current?.showModal();
@@ -134,6 +141,16 @@ export default function CampaignsPage() {
           <Icon name="arrowRight" size={16} />
         </Link>
       </aside>
+      <section className="panel">
+        <h2>Meta-approved templates</h2>
+        <p>Live campaigns require an approved template and recipient approval. Campaign sending is not available yet.</p>
+        <button type="button" className="btn secondary" onClick={() => void loadTemplates()}>Check approved templates</button>
+        {templateError && <p className="error" role="alert">{templateError}</p>}
+        {templateInfo?.mode === "mock" && <p>Demo mode: no Meta templates were fetched.</p>}
+        {templateInfo?.mode === "live" && templateInfo.templates.length === 0 && <p>No approved templates were found.</p>}
+        {templateInfo?.templates.map((template) => <article key={`${template.name}:${template.language}`}><strong>{template.name}</strong> <span>{template.language} {template.category}</span>{template.body && <p>{template.body}</p>}</article>)}
+        {templateInfo?.hasMore && <p>Only the first 100 templates are shown. View the full list in Meta Business Manager.</p>}
+      </section>
       <DataDialog title="Create campaign" dialog={dialog} id="new-campaign">
         <form onSubmit={create} className="stack">
           <div className="data-form-row">

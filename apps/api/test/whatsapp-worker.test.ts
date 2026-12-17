@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppConfig } from "../src/config.js";
 
-const mocks = vi.hoisted(() => ({ eventFind: vi.fn(), eventUpdate: vi.fn(), accountFind: vi.fn(), contactUpsert: vi.fn(), conversationUpsert: vi.fn(), messageCreate: vi.fn(), flowFind: vi.fn(), leadUpsert: vi.fn(), reply: vi.fn() }));
-vi.mock("../src/prisma.js", () => ({ prisma: { webhookEvent: { findUnique: mocks.eventFind, update: mocks.eventUpdate }, whatsAppAccount: { findMany: mocks.accountFind }, contact: { upsert: mocks.contactUpsert }, conversation: { upsert: mocks.conversationUpsert }, message: { create: mocks.messageCreate }, chatbotFlow: { findFirst: mocks.flowFind }, adLead: { upsert: mocks.leadUpsert } } }));
+const mocks = vi.hoisted(() => ({ eventFind: vi.fn(), eventUpdate: vi.fn(), accountFind: vi.fn(), contactUpsert: vi.fn(), conversationUpsert: vi.fn(), messageCreate: vi.fn(), messageUpdateMany: vi.fn(), statusUpsert: vi.fn(), flowFind: vi.fn(), leadUpsert: vi.fn(), reply: vi.fn() }));
+vi.mock("../src/prisma.js", () => ({ prisma: { webhookEvent: { findUnique: mocks.eventFind, update: mocks.eventUpdate }, whatsAppAccount: { findMany: mocks.accountFind }, whatsAppDeliveryStatus: { upsert: mocks.statusUpsert }, contact: { upsert: mocks.contactUpsert }, conversation: { upsert: mocks.conversationUpsert }, message: { create: mocks.messageCreate, updateMany: mocks.messageUpdateMany }, chatbotFlow: { findFirst: mocks.flowFind }, adLead: { upsert: mocks.leadUpsert } } }));
 vi.mock("../src/ai/service.js", () => ({ AiAgentService: class { reply = mocks.reply; } }));
 import { processWebhookEvent } from "../src/whatsapp/queue.js";
 
@@ -45,5 +45,11 @@ describe("webhook worker", () => {
     mocks.eventFind.mockResolvedValue({ id: "event", workspaceId, processedAt: new Date(), payload: {} });
     await processWebhookEvent("event", config);
     expect(mocks.accountFind).not.toHaveBeenCalled(); expect(mocks.messageCreate).not.toHaveBeenCalled();
+  });
+  it("stores delivery updates only for the number in this workspace and does not regress read messages", async () => {
+    mocks.eventFind.mockResolvedValue({ id: "event", workspaceId, processedAt: null, payload: { entry: [{ changes: [{ value: { metadata: { phone_number_id: "11" }, statuses: [{ id: "wamid.test", status: "delivered", timestamp: "1700000000" }] } }, { value: { metadata: { phone_number_id: "22" }, statuses: [{ id: "foreign", status: "read", timestamp: "1700000000" }] } }] }] } });
+    await processWebhookEvent("event", config);
+    expect(mocks.statusUpsert).toHaveBeenCalledTimes(1);
+    expect(mocks.messageUpdateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ workspaceId, whatsappPhoneNumberId: "11", providerMessageId: "wamid.test", deliveryStatus: { in: ["SENDING", "SENT"] } }) }));
   });
 });

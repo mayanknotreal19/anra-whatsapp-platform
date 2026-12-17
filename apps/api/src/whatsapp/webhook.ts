@@ -32,8 +32,9 @@ export const verifyMetaSignature = (rawBody: Buffer, receivedSignature: string |
   return actualBuffer.length === expectedBuffer.length && timingSafeEqual(actualBuffer, expectedBuffer);
 };
 
-type WebhookMessage = { id?: string; from?: string; type?: string; text?: { body?: string }; referral?: { source_id?: string; source_url?: string; headline?: string } };
-export type WebhookChange = { phoneNumberId: string; entryId?: string; change: Record<string, unknown>; messages: WebhookMessage[] };
+type WebhookMessage = { id?: string; from?: string; timestamp?: string; type?: string; text?: { body?: string }; referral?: { source_id?: string; source_url?: string; headline?: string } };
+type WebhookStatus = { id?: string; status?: string; timestamp?: string };
+export type WebhookChange = { phoneNumberId: string; entryId?: string; change: Record<string, unknown>; messages: WebhookMessage[]; statuses: WebhookStatus[] };
 
 export function getWebhookChanges(payload: unknown): WebhookChange[] {
   if (!payload || typeof payload !== "object") return [];
@@ -48,9 +49,9 @@ export function getWebhookChanges(payload: unknown): WebhookChange[] {
       if (!change || typeof change !== "object") continue;
       const value = (change as { value?: unknown }).value;
       if (!value || typeof value !== "object") continue;
-      const { metadata, messages } = value as { metadata?: { phone_number_id?: unknown }; messages?: unknown };
+      const { metadata, messages, statuses } = value as { metadata?: { phone_number_id?: unknown }; messages?: unknown; statuses?: unknown };
       if (typeof metadata?.phone_number_id !== "string" || !metadata.phone_number_id) continue;
-      result.push({ phoneNumberId: metadata.phone_number_id, entryId: typeof id === "string" ? id : undefined, change: change as Record<string, unknown>, messages: Array.isArray(messages) ? messages.filter((message): message is WebhookMessage => Boolean(message) && typeof message === "object") : [] });
+      result.push({ phoneNumberId: metadata.phone_number_id, entryId: typeof id === "string" ? id : undefined, change: change as Record<string, unknown>, messages: Array.isArray(messages) ? messages.filter((message): message is WebhookMessage => Boolean(message) && typeof message === "object") : [], statuses: Array.isArray(statuses) ? statuses.filter((status): status is WebhookStatus => Boolean(status) && typeof status === "object") : [] });
     }
   }
   return result;

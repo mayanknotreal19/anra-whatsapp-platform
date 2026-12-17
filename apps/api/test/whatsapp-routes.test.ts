@@ -30,6 +30,20 @@ beforeEach(() => { vi.resetAllMocks(); mocks.accountFindFirst.mockResolvedValue(
 afterEach(() => vi.unstubAllGlobals());
 
 describe("WhatsApp account verification", () => {
+  it("lists approved templates only for the signed-in workspace and never exposes the token", async () => {
+    const encrypted = encryptSecret(input.accessToken, config.TOKEN_ENCRYPTION_KEY);
+    mocks.accountFindFirst.mockResolvedValue({ wabaId: input.wabaId, encryptedAccessToken: encrypted.ciphertext, tokenIv: encrypted.iv, tokenAuthTag: encrypted.authTag });
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: [{ name: "welcome", language: "en", status: "APPROVED", category: "UTILITY", components: [{ type: "BODY", text: "Hello" }] }, { name: "pending", language: "en", status: "PENDING" }] }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const app = await createApp();
+    try { const response = await app.inject("/templates"); expect(response.statusCode).toBe(200); expect(response.json().templates).toEqual([{ name: "welcome", language: "en", category: "UTILITY", body: "Hello" }]); expect(response.body).not.toContain(input.accessToken); expect(mocks.accountFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId, verificationMode: "live", status: "CONNECTED" } })); expect(String(fetchMock.mock.calls[0][0])).toContain("graph.facebook.com/v23.0/67890/message_templates"); }
+    finally { await app.close(); }
+  });
+  it("does not fetch templates from Meta in demo mode", async () => {
+    const fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); const app = await createApp({ WHATSAPP_MODE: "mock" });
+    try { expect((await app.inject("/templates")).json()).toMatchObject({ mode: "mock", templates: [] }); expect(fetchMock).not.toHaveBeenCalled(); }
+    finally { await app.close(); }
+  });
   it("re-verifies stored live accounts without exposing the encrypted token", async () => {
     const encrypted = encryptSecret(input.accessToken, config.TOKEN_ENCRYPTION_KEY);
     mocks.accountFindFirst.mockResolvedValue({ phoneNumberId: input.phoneNumberId, wabaId: input.wabaId, status: "CONNECTED", verificationMode: "live", encryptedAccessToken: encrypted.ciphertext, tokenIv: encrypted.iv, tokenAuthTag: encrypted.authTag, updatedAt: new Date() });
@@ -59,7 +73,7 @@ describe("WhatsApp account verification", () => {
     try { const response = await app.inject({ method: "PUT", url: "/account", payload: input }); expect(response.statusCode).toBe(409); expect(fetchMock).not.toHaveBeenCalled(); expect(mocks.accountUpsert).not.toHaveBeenCalled(); } finally { await app.close(); }
   });
   it("verifies live credentials and saves Meta display and status fields for the owning workspace", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: [{ id: "12345", display_phone_number: "+91 12345", verified_name: "Anra", name_status: "APPROVED", code_verification_status: "VERIFIED", status: "CONNECTED" }] }), { status: 200 }));
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: "12345", display_phone_number: "+91 12345", verified_name: "Anra", name_status: "APPROVED", code_verification_status: "VERIFIED", status: "CONNECTED" }] }), { status: 200 })).mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     mocks.accountUpsert.mockImplementation(async ({ create }) => ({ ...create, updatedAt: new Date() }));
     const app = await createApp();
@@ -69,6 +83,7 @@ describe("WhatsApp account verification", () => {
       expect(response.json().account).toMatchObject({ displayPhoneNumber: "+91 12345", verifiedName: "Anra", nameStatus: "APPROVED", codeVerificationStatus: "VERIFIED", verificationMode: "live" });
       expect(String(fetchMock.mock.calls[0][0])).toContain("https://graph.facebook.com/v23.0/67890/phone_numbers?");
       expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe(`Bearer ${input.accessToken}`);
+      expect(String(fetchMock.mock.calls[1][0])).toBe("https://graph.facebook.com/v23.0/67890/subscribed_apps");
       expect(mocks.accountUpsert).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId_phoneNumberId: { workspaceId, phoneNumberId: input.phoneNumberId } }, update: expect.not.objectContaining({ workspaceId: expect.anything() }) }));
       expect(JSON.stringify(response.json())).not.toContain(input.accessToken);
     } finally { await app.close(); }
@@ -78,8 +93,14 @@ describe("WhatsApp account verification", () => {
     const app = await createApp();
     try { expect((await app.inject({ method: "PUT", url: "/account", payload: input })).statusCode).toBe(400); expect((await app.inject({ method: "PUT", url: "/account", payload: input })).statusCode).toBe(502); expect(mocks.accountUpsert).not.toHaveBeenCalled(); } finally { await app.close(); }
   });
+  it("does not save a live connection if Meta rejects its webhook subscription", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: "12345", status: "CONNECTED" }] }), { status: 200 })).mockResolvedValueOnce(new Response("{}", { status: 403 })));
+    const app = await createApp();
+    try { expect((await app.inject({ method: "PUT", url: "/account", payload: input })).statusCode).toBe(400); expect(mocks.accountUpsert).not.toHaveBeenCalled(); }
+    finally { await app.close(); }
+  });
   it("accepts absent or null optional Meta display information", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: [{ id: "12345", verified_name: null }] }), { status: 200 })));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: "12345", verified_name: null }] }), { status: 200 })).mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 })));
     mocks.accountUpsert.mockImplementation(async ({ create }) => ({ ...create, updatedAt: new Date() }));
     const app = await createApp();
     try { const response = await app.inject({ method: "PUT", url: "/account", payload: input }); expect(response.statusCode).toBe(200); expect(response.json().account.verifiedName).toBeNull(); } finally { await app.close(); }
