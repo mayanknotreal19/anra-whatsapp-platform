@@ -5,8 +5,9 @@ import Link from "next/link";
 import { Icon } from "../components/ui-icon";
 import { useToast } from "../components/toast";
 import { apiFetch } from "../lib/api";
+import { GuidedWhatsAppSetup, type WhatsAppAccount } from "../components/guided-whatsapp-setup";
 
-type Account = { phoneNumberId: string; wabaId: string; status: string; updatedAt: string; verificationMode: string; displayPhoneNumber: string | null; verifiedName: string | null; nameStatus: string | null; codeVerificationStatus: string | null; metaStatus: string | null };
+type Account = WhatsAppAccount;
 type HandoffSetting = { alertWhatsappNumber: string; emailEnabled: boolean };
 const messageFor = (error: unknown) =>
   error instanceof Error ? error.message : "Could not complete the settings request.";
@@ -131,7 +132,7 @@ export default function SettingsPage() {
       });
       setAccount(result.account);
       form.reset();
-      toast(result.account.verificationMode === "live" ? "Phone number and token verified with Meta." : "Demo connection saved; credentials were not verified with Meta.", "success");
+      toast(result.account.verificationMode === "live" ? "Meta verified access to this phone number and WhatsApp account." : "Demo connection saved; credentials were not verified with Meta.", "success");
     } catch (cause) {
       setError(messageFor(cause));
       toast(messageFor(cause), "error");
@@ -148,12 +149,12 @@ export default function SettingsPage() {
           <h1>WhatsApp settings</h1>
           <p>Manage the test number and handoff alerts for this workspace.</p>
         </div>
-        {account && (
-          <span className="af-tag af-connected">
-            <Icon name="check" size={15} />
-            {account.verificationMode === "live" ? "Verified with Meta" : "Demo mode"}
+        {loading ? <span className="af-tag">Checking connection…</span> : account ? (
+          <span className={`af-tag ${account.verificationMode === "live" && ["NEEDS_ATTENTION", "VERIFICATION_UNAVAILABLE"].includes(account.status) ? "" : "af-connected"}`}>
+            <Icon name={account.verificationMode === "live" && ["NEEDS_ATTENTION", "VERIFICATION_UNAVAILABLE"].includes(account.status) ? "alert" : "check"} size={15} />
+            {account.verificationMode !== "live" ? "Demo mode" : account.status === "NEEDS_ATTENTION" ? "Meta access needs attention" : account.status === "VERIFICATION_UNAVAILABLE" ? "Meta verification unavailable" : account.status === "CONNECTED" ? "Connected to Meta" : "Meta access verified"}
           </span>
-        )}
+        ) : <span className="af-tag">{error ? "Connection status unavailable" : "Not connected"}</span>}
       </div>
       <div className="af-grid af-split">
         <form className="panel af-form" onSubmit={save}>
@@ -177,6 +178,8 @@ export default function SettingsPage() {
                 {account.codeVerificationStatus && <> · Code verification: {account.codeVerificationStatus}</>}
                 {account.nameStatus && <> · Display name: {account.nameStatus}</>}
                 {account.verificationMode !== "live" && <> · Demo only; Meta credentials were not checked.</>}
+                {account.verificationMode === "live" && account.status === "NEEDS_ATTENTION" && <> · Check the number status, account details and Meta permissions, then reconnect if needed.</>}
+                {account.verificationMode === "live" && account.status === "VERIFICATION_UNAVAILABLE" && <> · Meta could not be reached or verification is disabled in demo mode. Try again later.</>}
               </span>
             </div>
           )}
@@ -197,6 +200,7 @@ export default function SettingsPage() {
             <input
               name="wabaId"
               required
+              pattern="[0-9]+"
               maxLength={100}
               placeholder="Example: 123456789012345"
               readOnly={busy}
@@ -229,6 +233,7 @@ export default function SettingsPage() {
           )}
         </form>
         <div className="stack">
+          <GuidedWhatsAppSetup onConnected={setAccount} />
           <aside className="panel af-guide af-dark">
             <div className="af-header">
               <span className="af-icon">

@@ -1,19 +1,51 @@
 import type { FastifyInstance } from "fastify";
 import { z, ZodError } from "zod";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../prisma.js";
-import { encryptSecret } from "./crypto.js";
+import { decryptSecret, encryptSecret } from "./crypto.js";
 import { enqueueWebhookEvent } from "./queue.js";
 import { getWebhookChanges, isFreshWebhookPayload, verifyMetaSignature } from "./webhook.js";
+import { completeMetaSignup, MetaSignupError, verifyAccountPhone } from "./meta-signup.js";
+import { closeSignupStateStore, consumeSignupState, issueSignupState, type SignupMode } from "./signup-state.js";
 
-const accountSchema = z.object({ phoneNumberId: z.string().trim().regex(/^\d{1,100}$/), wabaId: z.string().trim().min(1).max(100), accessToken: z.string().trim().min(10).max(4096) }).strict();
+const metaId = z.string().trim().regex(/^\d{1,100}$/);
+const accountSchema = z.object({ phoneNumberId: metaId, wabaId: metaId, accessToken: z.string().trim().min(10).max(4096) }).strict();
 const verificationSchema = z.object({ "hub.mode": z.literal("subscribe"), "hub.verify_token": z.string(), "hub.challenge": z.string() });
-const metaPhoneSchema = z.object({ id: z.string(), display_phone_number: z.string().nullish(), verified_name: z.string().nullish(), name_status: z.string().nullish(), code_verification_status: z.string().nullish(), status: z.string().nullish() });
 const accountSelect = { phoneNumberId: true, wabaId: true, status: true, verificationMode: true, displayPhoneNumber: true, verifiedName: true, nameStatus: true, codeVerificationStatus: true, metaStatus: true, updatedAt: true } as const;
+type PublicAccount = Prisma.WhatsAppAccountGetPayload<{ select: typeof accountSelect }>;
+const publicAccount = (account: PublicAccount) => ({ phoneNumberId: account.phoneNumberId, wabaId: account.wabaId, status: account.status, verificationMode: account.verificationMode, displayPhoneNumber: account.displayPhoneNumber, verifiedName: account.verifiedName, nameStatus: account.nameStatus, codeVerificationStatus: account.codeVerificationStatus, metaStatus: account.metaStatus, updatedAt: account.updatedAt });
+const verifiedStatus = (status: string | null | undefined) => status === "CONNECTED" ? "CONNECTED" : status && ["BANNED", "DELETED", "DISCONNECTED", "FLAGGED", "MIGRATED", "RATE_LIMITED", "RESTRICTED"].includes(status) ? "NEEDS_ATTENTION" : "VERIFIED_ACCESS";
+const stateSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+const completionSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("mock"), state: stateSchema }).strict(),
+  z.object({ mode: z.literal("live"), state: stateSchema, code: z.string().min(1).max(4096), phoneNumberId: metaId, wabaId: metaId, pin: z.string().regex(/^\d{6}$/), event: z.literal("FINISH") }).strict(),
+]);
+
+function signupMode(app: FastifyInstance): "mock" | "live" | "disabled" {
+  const mode = app.config.META_EMBEDDED_SIGNUP_MODE ?? (app.config.WHATSAPP_MODE === "mock" ? "mock" : "disabled");
+  if (mode === "mock" && app.config.WHATSAPP_MODE !== "mock") return "disabled";
+  if (mode === "live" && (app.config.WHATSAPP_MODE !== "live" || !app.config.META_APP_ID || !app.config.META_LOGIN_CONFIG_ID || !app.config.META_APP_SECRET || !app.config.META_WEBHOOK_VERIFY_TOKEN)) return "disabled";
+  return mode;
+}
 
 export async function whatsappRoutes(app: FastifyInstance) {
-  app.get("/account", { onRequest: [app.authenticate] }, async (request) => ({ account: await prisma.whatsAppAccount.findFirst({ where: { workspaceId: request.user.workspaceId }, select: accountSelect }) }));
+  app.addHook("onClose", async () => { closeSignupStateStore(); });
+  app.get("/account", { onRequest: [app.authenticate] }, async (request) => {
+    const account = await prisma.whatsAppAccount.findFirst({ where: { workspaceId: request.user.workspaceId }, orderBy: { updatedAt: "desc" }, select: { ...accountSelect, encryptedAccessToken: true, tokenIv: true, tokenAuthTag: true } });
+    if (!account) return { account: null };
+    const result = publicAccount(account);
+    if (account.verificationMode !== "live") return { account: result };
+    // Never call Meta in demo mode, and do not claim an old account is verified.
+    if (app.config.WHATSAPP_MODE !== "live") return { account: { ...result, status: "VERIFICATION_UNAVAILABLE" } };
+    try {
+      const token = decryptSecret({ ciphertext: account.encryptedAccessToken, iv: account.tokenIv, authTag: account.tokenAuthTag }, app.config.TOKEN_ENCRYPTION_KEY);
+      const phone = await verifyAccountPhone(app.config.META_GRAPH_API_VERSION, account.wabaId, account.phoneNumberId, token);
+      return { account: { ...result, status: verifiedStatus(phone.status), displayPhoneNumber: phone.display_phone_number ?? null, verifiedName: phone.verified_name ?? null, nameStatus: phone.name_status ?? null, codeVerificationStatus: phone.code_verification_status ?? null, metaStatus: phone.status ?? null } };
+    } catch (error) {
+      return { account: { ...result, status: error instanceof MetaSignupError && error.statusCode === 400 ? "NEEDS_ATTENTION" : "VERIFICATION_UNAVAILABLE" } };
+    }
+  });
 
   app.put("/account", { onRequest: [app.authenticate] }, async (request, reply) => {
     if (request.user.role !== "OWNER") return reply.code(403).send({ message: "Only workspace owners can update WhatsApp settings" });
@@ -23,30 +55,82 @@ export async function whatsappRoutes(app: FastifyInstance) {
       const existing = await prisma.whatsAppAccount.findUnique({ where: { phoneNumberId: input.phoneNumberId }, select: { workspaceId: true } });
       if (existing && existing.workspaceId !== workspaceId) return reply.code(409).send({ message: "This phone number is already connected to another workspace" });
 
-      let metadata: z.infer<typeof metaPhoneSchema> | undefined;
+      let metadata: Awaited<ReturnType<typeof verifyAccountPhone>> | undefined;
       if (app.config.WHATSAPP_MODE === "live") {
-        const url = new URL(`https://graph.facebook.com/${app.config.META_GRAPH_API_VERSION}/${encodeURIComponent(input.phoneNumberId)}`);
-        url.searchParams.set("fields", "id,display_phone_number,verified_name,name_status,code_verification_status,status");
-        let response: Response;
-        try { response = await fetch(url, { headers: { Authorization: `Bearer ${input.accessToken}` }, signal: AbortSignal.timeout(10_000), redirect: "error" }); }
-        catch { return reply.code(502).send({ message: "Could not reach Meta to verify the WhatsApp number. Please try again." }); }
-        if (!response.ok) {
-          if ([400, 401, 403, 404].includes(response.status)) return reply.code(400).send({ message: "Meta rejected the phone number ID or access token. Check the details and permissions, then try again." });
-          return reply.code(502).send({ message: "Meta could not verify the WhatsApp number right now. Please try again." });
-        }
-        const parsed = metaPhoneSchema.safeParse(await response.json().catch(() => null));
-        if (!parsed.success || parsed.data.id !== input.phoneNumberId) return reply.code(502).send({ message: "Meta returned an invalid phone number verification response." });
-        metadata = parsed.data;
+        metadata = await verifyAccountPhone(app.config.META_GRAPH_API_VERSION, input.wabaId, input.phoneNumberId, input.accessToken);
       }
       const encrypted = encryptSecret(input.accessToken, app.config.TOKEN_ENCRYPTION_KEY);
-      const values = { wabaId: input.wabaId, encryptedAccessToken: encrypted.ciphertext, tokenIv: encrypted.iv, tokenAuthTag: encrypted.authTag, status: "CONNECTED", verificationMode: app.config.WHATSAPP_MODE, displayPhoneNumber: metadata?.display_phone_number ?? null, verifiedName: metadata?.verified_name ?? null, nameStatus: metadata?.name_status ?? null, codeVerificationStatus: metadata?.code_verification_status ?? null, metaStatus: metadata?.status ?? null };
+      const status = app.config.WHATSAPP_MODE === "mock" ? "DEMO" : verifiedStatus(metadata?.status);
+      const values = { wabaId: input.wabaId, encryptedAccessToken: encrypted.ciphertext, tokenIv: encrypted.iv, tokenAuthTag: encrypted.authTag, status, verificationMode: app.config.WHATSAPP_MODE, displayPhoneNumber: metadata?.display_phone_number ?? null, verifiedName: metadata?.verified_name ?? null, nameStatus: metadata?.name_status ?? null, codeVerificationStatus: metadata?.code_verification_status ?? null, metaStatus: metadata?.status ?? null };
       // The compound key prevents an upsert from ever changing another workspace's account.
       const account = await prisma.whatsAppAccount.upsert({ where: { workspaceId_phoneNumberId: { workspaceId, phoneNumberId: input.phoneNumberId } }, update: values, create: { workspaceId, phoneNumberId: input.phoneNumberId, ...values }, select: accountSelect });
-      return reply.send({ account });
+      return reply.send({ account: publicAccount(account) });
     } catch (error) {
       if (error instanceof ZodError) return reply.code(400).send({ message: "Invalid WhatsApp account details", issues: error.flatten() });
+      if (error instanceof MetaSignupError) return reply.code(error.statusCode).send({ message: error.message });
       if ((error as { code?: string }).code === "P2002") return reply.code(409).send({ message: "This phone number is already connected to another workspace" });
       throw error;
+    }
+  });
+
+  app.get("/embedded-signup/config", { onRequest: [app.authenticate] }, async (request, reply) => {
+    if (request.user.role !== "OWNER") return reply.code(403).send({ message: "Only workspace owners can connect WhatsApp" });
+    const mode = signupMode(app);
+    return { mode, ...(mode === "live" ? { appId: app.config.META_APP_ID, configId: app.config.META_LOGIN_CONFIG_ID, graphVersion: app.config.META_EMBEDDED_SIGNUP_GRAPH_VERSION } : {}) };
+  });
+
+  app.post("/embedded-signup/start", { onRequest: [app.authenticate], config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request, reply) => {
+    if (request.user.role !== "OWNER") return reply.code(403).send({ message: "Only workspace owners can connect WhatsApp" });
+    const mode = signupMode(app);
+    if (mode === "disabled") return reply.code(503).send({ message: "Guided setup is not configured. Use manual setup or contact your administrator." });
+    try { return { mode, state: await issueSignupState(app.config.REDIS_URL, { userId: request.user.sub, workspaceId: request.user.workspaceId, mode }) }; }
+    catch { return reply.code(503).send({ message: "Could not start a secure setup session. Please try again." }); }
+  });
+
+  app.post("/embedded-signup/cancel", { onRequest: [app.authenticate] }, async (request, reply) => {
+    if (request.user.role !== "OWNER") return reply.code(403).send({ message: "Only workspace owners can connect WhatsApp" });
+    const parsed = z.object({ state: stateSchema, mode: z.enum(["mock", "live"]) }).strict().safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ message: "Invalid setup session" });
+    try { await consumeSignupState(app.config.REDIS_URL, parsed.data.state, { userId: request.user.sub, workspaceId: request.user.workspaceId, mode: parsed.data.mode }); }
+    catch { return reply.code(503).send({ message: "Could not cancel the setup session. It will expire automatically." }); }
+    return reply.code(204).send();
+  });
+
+  app.post("/embedded-signup/complete", { onRequest: [app.authenticate], config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request, reply) => {
+    if (request.user.role !== "OWNER") return reply.code(403).send({ message: "Only workspace owners can connect WhatsApp" });
+    const parsed = completionSchema.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ message: "Invalid setup response. Start again and complete every step." });
+    const input = parsed.data;
+    const mode = signupMode(app);
+    if (mode === "disabled" || input.mode !== mode) return reply.code(400).send({ message: "This setup session is no longer available. Start again." });
+    const workspaceId = request.user.workspaceId;
+    try {
+      const consumed = await consumeSignupState(app.config.REDIS_URL, input.state, { userId: request.user.sub, workspaceId, mode: mode as SignupMode });
+      if (!consumed) return reply.code(400).send({ message: "The setup session expired or was already used. Start again." });
+      if (input.mode === "mock") {
+        const existingLive = await prisma.whatsAppAccount.findFirst({ where: { workspaceId, verificationMode: "live" }, select: { id: true } });
+        if (existingLive) return reply.code(409).send({ message: "A live account is already connected. Demo setup cannot replace it." });
+        const digest = createHash("sha256").update(workspaceId).digest("hex");
+        const phoneNumberId = (BigInt(`0x${digest.slice(0, 15)}`) + 1000000000000000000n).toString();
+        const wabaId = (BigInt(`0x${digest.slice(15, 30)}`) + 2000000000000000000n).toString();
+        const existing = await prisma.whatsAppAccount.findUnique({ where: { phoneNumberId }, select: { workspaceId: true } });
+        if (existing && existing.workspaceId !== workspaceId) return reply.code(409).send({ message: "Demo number is already connected to another workspace." });
+        const encrypted = encryptSecret(`demo:${randomBytes(32).toString("hex")}`, app.config.TOKEN_ENCRYPTION_KEY);
+        const values = { wabaId, encryptedAccessToken: encrypted.ciphertext, tokenIv: encrypted.iv, tokenAuthTag: encrypted.authTag, status: "DEMO", verificationMode: "mock", displayPhoneNumber: null, verifiedName: null, nameStatus: null, codeVerificationStatus: null, metaStatus: null };
+        const account = await prisma.whatsAppAccount.upsert({ where: { workspaceId_phoneNumberId: { workspaceId, phoneNumberId } }, update: values, create: { workspaceId, phoneNumberId, ...values }, select: accountSelect });
+        return { account: publicAccount(account), message: "Demo setup complete. No Meta account was connected." };
+      }
+      const existing = await prisma.whatsAppAccount.findUnique({ where: { phoneNumberId: input.phoneNumberId }, select: { workspaceId: true } });
+      if (existing && existing.workspaceId !== workspaceId) return reply.code(409).send({ message: "This phone number is already connected to another workspace." });
+      const result = await completeMetaSignup(app.config, input);
+      const encrypted = encryptSecret(result.accessToken, app.config.TOKEN_ENCRYPTION_KEY);
+      const values = { wabaId: input.wabaId, encryptedAccessToken: encrypted.ciphertext, tokenIv: encrypted.iv, tokenAuthTag: encrypted.authTag, status: "CONNECTED", verificationMode: "live", displayPhoneNumber: result.phone.display_phone_number ?? null, verifiedName: result.phone.verified_name ?? null, nameStatus: result.phone.name_status ?? null, codeVerificationStatus: result.phone.code_verification_status ?? null, metaStatus: result.phone.status ?? null };
+      const account = await prisma.whatsAppAccount.upsert({ where: { workspaceId_phoneNumberId: { workspaceId, phoneNumberId: input.phoneNumberId } }, update: values, create: { workspaceId, phoneNumberId: input.phoneNumberId, ...values }, select: accountSelect });
+      return { account: publicAccount(account), message: "Meta verified the account and completed setup." };
+    } catch (error) {
+      if (error instanceof MetaSignupError) return reply.code(error.statusCode).send({ message: `${error.message} Start a new setup session to retry.` });
+      if ((error as { code?: string }).code === "P2002") return reply.code(409).send({ message: "This phone number is already connected to another workspace." });
+      return reply.code(503).send({ message: "Could not complete setup. Start again or use manual setup." });
     }
   });
 
