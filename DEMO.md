@@ -10,7 +10,7 @@
 
 ## Contacts, campaigns, and handoff demo (about 2 minutes)
 
-1. Sign in with `demo@anra.example` / `DemoPass123!`.
+1. Sign in with the demo email and password in your local `.env` file.
 2. Open **Contacts**, add an opted-in contact using an E.164 phone number, then show the CSV import format and validation feedback.
 3. Open **Campaigns**, create a campaign. Explain that only opted-in contacts are selected and the wallet is checked before sending.
 4. Refresh the campaign list to show the mock delivery state. In mock mode the same status model used by real delivery callbacks is populated safely.
@@ -19,7 +19,7 @@
 
 ## Earlier setup
 
-1. Sign in with `demo@anra.example` / `DemoPass123!`.
+1. Sign in with the demo email and password in your local `.env` file.
 2. Open **Settings** and show the secure Meta connection form. Explain that the access token is encrypted and never returned to the UI.
 3. Show the sidebar shell and the clear placeholders for modules being added in later steps.
 

@@ -8,10 +8,10 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("real provider tool calls", () => {
   it("sends OpenAI tool definitions and validates returned arguments", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: null, tool_calls: [{ function: { name: "save_lead", arguments: JSON.stringify({ name: "Asha", phone: "+919876543210", need: "Pricing" }) } }] } }] }), { status: 200 }));
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: null, tool_calls: [{ function: { name: "save_lead", arguments: JSON.stringify({ name: "Asha", phone: "+910000000002", need: "Pricing" }) } }] } }] }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const result = await new OpenAiProvider(config).generate(request);
-    expect(result.toolCalls).toEqual([{ name: "save_lead", arguments: { name: "Asha", phone: "+919876543210", need: "Pricing" } }]);
+    expect(result.toolCalls).toEqual([{ name: "save_lead", arguments: { name: "Asha", phone: "+910000000002", need: "Pricing" } }]);
     expect(result.content).toBeTruthy();
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).tools.map((tool: { function: { name: string } }) => tool.function.name)).toEqual(["save_lead", "tag_contact", "request_human_handoff"]);
   });

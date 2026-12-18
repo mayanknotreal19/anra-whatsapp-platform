@@ -22,7 +22,7 @@ function HandoffSettings() {
     let current = true;
     apiFetch<{ setting: HandoffSetting | null }>("/handoff-settings")
       .then(({ setting }) => {
-        if (current) setHandoff(setting ?? { alertWhatsappNumber: "+919217178159", emailEnabled: false });
+        if (current) setHandoff(setting ?? { alertWhatsappNumber: "", emailEnabled: false });
       })
       .catch((cause) => {
         if (current) setError(messageFor(cause));
@@ -74,7 +74,7 @@ function HandoffSettings() {
               required
               pattern="[+][1-9][0-9]{7,14}"
               title="Use a plus sign and 8–15 digits including the country code"
-              placeholder="+919217178159"
+              placeholder="+910000000000"
               readOnly={busy}
             />
             <small>Use E.164 format with a country code. Demo alerts appear in the dashboard.</small>
@@ -247,7 +247,7 @@ export default function SettingsPage() {
                 <code>.env</code>.
               </li>
               <li>Set <code>WHATSAPP_MODE=live</code> to verify the phone number and token with Meta.</li>
-              <li>Expose the API with ngrok as described in the README.</li>
+              <li>Make the API reachable over HTTPS as described in LIVE_SETUP.md.</li>
               <li>
                 In Meta, set the callback URL ending in <code>/api/v1/whatsapp/webhook</code>.
               </li>

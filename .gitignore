@@ -8,6 +8,15 @@ coverage/
 *.key
 *.p12
 *.pfx
+secrets*
+**/secrets*
+anra-secrets.txt
+*.dump
+*.sql.gz
+*.backup
+*.sqlite
+*.sqlite3
+*.db
 *.tsbuildinfo
 *.log
 apps/api/prisma/dev.db

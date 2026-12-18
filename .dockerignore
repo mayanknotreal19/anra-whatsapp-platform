@@ -9,4 +9,13 @@ coverage
 *.key
 *.p12
 *.pfx
+secrets*
+**/secrets*
+anra-secrets.txt
+*.dump
+*.sql.gz
+*.backup
+*.sqlite
+*.sqlite3
+*.db
 npm-debug.log

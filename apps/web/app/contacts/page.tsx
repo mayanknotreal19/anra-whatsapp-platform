@@ -256,7 +256,7 @@ export default function ContactsPage() {
                 required
                 type="tel"
                 autoComplete="tel"
-                placeholder="+919876543210"
+                placeholder="+910000000000"
                 pattern="[+][1-9][0-9]{7,14}"
                 title="Enter +, country code and number, with no spaces."
               />
@@ -302,7 +302,7 @@ export default function ContactsPage() {
               maxLength={1000000}
               spellCheck={false}
               placeholder={
-                "name,phone,tags,opt_in_status,opt_in_source\nAsha,+919876543210,prospect|website,OPTED_IN,Website form"
+                "name,phone,tags,opt_in_status,opt_in_source\nAsha,+910000000000,prospect|website,OPTED_IN,Website form"
               }
             />
             <small>Each row gets a result. Duplicates and invalid phone numbers are skipped.</small>

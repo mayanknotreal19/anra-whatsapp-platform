@@ -11,7 +11,7 @@ import { marketingRoutes } from "../src/marketing/routes.js";
 
 const workspaceId = "00000000-0000-0000-0000-000000000001";
 const id = "00000000-0000-4000-8000-000000000002";
-const input = { name: "Asha", phone: "+919876543210", tags: ["customer"], optInStatus: "OPTED_IN", optInSource: "Website" };
+const input = { name: "Asha", phone: "+910000000002", tags: ["customer"], optInStatus: "OPTED_IN", optInSource: "Website" };
 async function createApp(role = "OWNER") {
   const app = Fastify();
   app.decorate("authenticate", async (request) => { request.user = { sub: "user", workspaceId, role, email: "test@example.test", name: "Test", workspaceName: "Test", iat: 0, exp: 0 }; });
@@ -24,7 +24,7 @@ describe("workspace mutations", () => {
   it("blocks non-owners from changing the alert number", async () => {
     for (const role of ["ADMIN", "AGENT"]) {
       const app = await createApp(role);
-      try { expect((await app.inject({ method: "PUT", url: "/handoff-settings", payload: { alertWhatsappNumber: "+919876543210" } })).statusCode).toBe(403); }
+      try { expect((await app.inject({ method: "PUT", url: "/handoff-settings", payload: { alertWhatsappNumber: "+910000000002" } })).statusCode).toBe(403); }
       finally { await app.close(); }
     }
   });
@@ -67,7 +67,7 @@ describe("workspace mutations", () => {
     } finally { await app.close(); await agent.close(); }
   });
   it("joins AI leads only to contacts in the authenticated workspace", async () => {
-    db.leads.mockResolvedValue([{ id: "lead", workspaceId, contactId: id, need: "Pricing" }]); db.contacts.mockResolvedValue([{ id, name: "Asha", phone: "+919876543210" }]);
+    db.leads.mockResolvedValue([{ id: "lead", workspaceId, contactId: id, need: "Pricing" }]); db.contacts.mockResolvedValue([{ id, name: "Asha", phone: "+910000000002" }]);
     const app = await createApp();
     try {
       const response = await app.inject("/leads?workspaceId=other");

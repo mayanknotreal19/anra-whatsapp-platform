@@ -24,7 +24,7 @@ async function createApp(overrides: Partial<AppConfig> = {}) {
   return app;
 }
 const signedHeaders = (body: string) => ({ "content-type": "application/json", "x-hub-signature-256": `sha256=${createHmac("sha256", config.META_APP_SECRET).update(body).digest("hex")}` });
-const change = (phone: string, ids: string[]) => ({ field: "messages", value: { metadata: { phone_number_id: phone }, messages: ids.map((id) => ({ id, from: "919999999999", timestamp: String(Math.floor(Date.now() / 1000)), text: { body: id } })) } });
+const change = (phone: string, ids: string[]) => ({ field: "messages", value: { metadata: { phone_number_id: phone }, messages: ids.map((id) => ({ id, from: "910000000001", timestamp: String(Math.floor(Date.now() / 1000)), text: { body: id } })) } });
 
 beforeEach(() => { vi.resetAllMocks(); mocks.accountFindFirst.mockResolvedValue(null); mocks.accountFindUnique.mockResolvedValue(null); mocks.accountFindMany.mockResolvedValue([]); mocks.eventCreate.mockResolvedValue({ id: "event-1", processedAt: null }); mocks.eventFindUnique.mockResolvedValue(null); mocks.enqueue.mockResolvedValue(undefined); });
 afterEach(() => vi.unstubAllGlobals());

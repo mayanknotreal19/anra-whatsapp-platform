@@ -7,7 +7,7 @@ vi.mock("../src/ai/service.js", () => ({ AiAgentService: class { reply = mocks.r
 import { processWebhookEvent } from "../src/whatsapp/queue.js";
 
 const workspaceId = "workspace-a";
-const message = (id: string, body: string) => ({ id, from: "919999999999", type: "text", text: { body } });
+const message = (id: string, body: string) => ({ id, from: "910000000001", type: "text", text: { body } });
 const change = (phone: string, messages: unknown[]) => ({ value: { metadata: { phone_number_id: phone }, messages } });
 const config = {} as AppConfig;
 
@@ -30,11 +30,11 @@ describe("webhook worker", () => {
     expect(mocks.messageCreate.mock.calls.map(([arg]) => arg.data.providerMessageId)).toEqual(["m1", "m2", "m3"]);
     expect(mocks.messageCreate.mock.calls.every(([arg]) => arg.data.workspaceId === workspaceId && arg.data.direction === "INBOUND")).toBe(true);
     expect(mocks.reply).toHaveBeenCalledTimes(3);
-    expect(mocks.reply).toHaveBeenCalledWith(workspaceId, "+919999999999", "Hello", { inboundRecorded: true });
+    expect(mocks.reply).toHaveBeenCalledWith(workspaceId, "+910000000001", "Hello", { inboundRecorded: true });
     expect(mocks.eventUpdate).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "event" } }));
   });
   it("does not duplicate a previously saved provider message and records non-text arrivals", async () => {
-    mocks.eventFind.mockResolvedValue({ id: "event", workspaceId, processedAt: null, payload: { entry: [{ changes: [change("11", [message("duplicate", "Hi"), { id: "photo", from: "919999999999", type: "image" }])] }] } });
+    mocks.eventFind.mockResolvedValue({ id: "event", workspaceId, processedAt: null, payload: { entry: [{ changes: [change("11", [message("duplicate", "Hi"), { id: "photo", from: "910000000001", type: "image" }])] }] } });
     mocks.messageCreate.mockRejectedValueOnce({ code: "P2002" }).mockResolvedValueOnce({ id: "saved" });
     await processWebhookEvent("event", config);
     expect(mocks.messageCreate.mock.calls[1][0].data).toMatchObject({ body: "[image message]", providerMessageId: "photo" });

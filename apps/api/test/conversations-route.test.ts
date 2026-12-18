@@ -28,7 +28,7 @@ describe("inbox workspace isolation", () => {
     } finally { await app.close(); }
   });
   it("lists only the authenticated workspace's conversations with WhatsApp inbound messages", async () => {
-    mocks.conversations.mockResolvedValue([{ id: conversationId, contact: { name: null, phone: "+919999999999" }, messages: [{ body: "Hello" }] }]);
+    mocks.conversations.mockResolvedValue([{ id: conversationId, contact: { name: null, phone: "+910000000001" }, messages: [{ body: "Hello" }] }]);
     const app = await createApp();
     try { const response = await app.inject("/conversations?workspaceId=other"); expect(response.statusCode).toBe(200); expect(response.json().conversations).toHaveLength(1); expect(mocks.conversations).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId, messages: { some: { workspaceId, direction: "INBOUND", providerMessageId: { not: null } } } }, take: 50 })); } finally { await app.close(); }
   });
@@ -37,7 +37,7 @@ describe("inbox workspace isolation", () => {
     try { const response = await app.inject(`/conversations/${conversationId}/messages`); expect(response.statusCode).toBe(404); expect(mocks.conversation).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: conversationId, workspaceId }) })); expect(mocks.messages).not.toHaveBeenCalled(); } finally { await app.close(); }
   });
   it("returns only workspace-scoped messages and hides provider IDs", async () => {
-    mocks.conversation.mockResolvedValue({ id: conversationId, status: "OPEN", contact: { name: null, phone: "+919999999999" } });
+    mocks.conversation.mockResolvedValue({ id: conversationId, status: "OPEN", contact: { name: null, phone: "+910000000001" } });
     mocks.messages.mockResolvedValue([{ id: "m", body: "Hello", direction: "INBOUND", createdAt: new Date(), providerMessageId: "private-provider-id" }]);
     const app = await createApp();
     try { const response = await app.inject(`/conversations/${conversationId}/messages`); expect(response.statusCode).toBe(200); expect(mocks.messages).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId, conversationId } })); expect(response.json().messages[0]).toMatchObject({ body: "Hello", source: "whatsapp" }); expect(response.body).not.toContain("private-provider-id"); } finally { await app.close(); }

@@ -17,7 +17,7 @@ function DemoChat() {
   const toast = useToast();
   const transcript = useRef<HTMLDivElement>(null);
   const [history, setHistory] = useState<Entry[]>([]);
-  const [phone, setPhone] = useState("+919999999999");
+  const [phone, setPhone] = useState("+910000000000");
   const [message, setMessage] = useState("What services do you offer?");
   const [waiting, setWaiting] = useState(false);
 

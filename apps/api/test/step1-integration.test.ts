@@ -26,13 +26,13 @@ function createCampaign(workspaceId: string, contacts: Contact[], tag: string, b
 
 describe("Step 1 integration workflows", () => {
   it("CSV import reports an imported row, invalid phone, and duplicate", () => {
-    const output = importRows([], "a", [{ phone: "+919876543210" }, { phone: "9876543210" }, { phone: "+919876543210" }]);
+    const output = importRows([], "a", [{ phone: "+910000000002" }, { phone: "9876543210" }, { phone: "+910000000002" }]);
     expect(output.report).toEqual([{ row: 2, status: "imported" }, { row: 3, status: "invalid_phone" }, { row: 4, status: "duplicate" }]);
     expect(output.contacts).toHaveLength(1);
   });
 
   it("campaign tag audience selects only opted-in contacts", () => {
-    const contacts: Contact[] = [{ id: "in", workspaceId: "a", phone: "+919876543210", tags: ["demo"], optInStatus: "OPTED_IN" }, { id: "out", workspaceId: "a", phone: "+919876543211", tags: ["demo"], optInStatus: "OPTED_OUT" }];
+    const contacts: Contact[] = [{ id: "in", workspaceId: "a", phone: "+910000000002", tags: ["demo"], optInStatus: "OPTED_IN" }, { id: "out", workspaceId: "a", phone: "+910000000003", tags: ["demo"], optInStatus: "OPTED_OUT" }];
     expect(createCampaign("a", contacts, "demo", 100, 10).messages.map((message) => message.contactId)).toEqual(["in"]);
   });
 
@@ -44,7 +44,7 @@ describe("Step 1 integration workflows", () => {
   });
 
   it("handoff stops AI replies and records an alert for the configured number", () => {
-    const alertNumber = "+919217178159";
+    const alertNumber = "+910000000004";
     const alerts: { phone: string; body: string }[] = [];
     const status = ConversationStatus.NEEDS_HUMAN;
     if (status === ConversationStatus.NEEDS_HUMAN) alerts.push({ phone: alertNumber, body: "Human handoff requested" });
@@ -53,12 +53,12 @@ describe("Step 1 integration workflows", () => {
   });
 
   it("blocks a campaign with insufficient wallet balance and queues no messages", () => {
-    const contacts: Contact[] = [{ id: "in", workspaceId: "a", phone: "+919876543210", tags: ["demo"], optInStatus: "OPTED_IN" }];
+    const contacts: Contact[] = [{ id: "in", workspaceId: "a", phone: "+910000000002", tags: ["demo"], optInStatus: "OPTED_IN" }];
     expect(createCampaign("a", contacts, "demo", 9, 10)).toEqual({ blocked: true, messages: [] });
   });
 
   it("tenant B cannot see or send to workspace A contacts or campaigns", () => {
-    const contacts: Contact[] = [{ id: "a", workspaceId: "a", phone: "+919876543210", tags: ["demo"], optInStatus: "OPTED_IN" }];
+    const contacts: Contact[] = [{ id: "a", workspaceId: "a", phone: "+910000000002", tags: ["demo"], optInStatus: "OPTED_IN" }];
     expect(contacts.filter((contact) => contact.workspaceId === "b")).toEqual([]);
     expect(createCampaign("b", contacts, "demo", 100, 10).messages).toEqual([]);
   });
@@ -72,11 +72,11 @@ describe("Step 1 integration workflows", () => {
   });
 
   it("handoff alert uses the workspace's saved alert number", () => {
-    const settings = new Map([["workspace-a", "+919999999999"], ["workspace-b", "+918888888888"]]);
+    const settings = new Map([["workspace-a", "+910000000001"], ["workspace-b", "+910000000005"]]);
     const alerts: { workspaceId: string; phone: string }[] = [];
     const trigger = (workspaceId: string) => alerts.push({ workspaceId, phone: settings.get(workspaceId)! });
     trigger("workspace-a");
-    expect(alerts).toEqual([{ workspaceId: "workspace-a", phone: "+919999999999" }]);
+    expect(alerts).toEqual([{ workspaceId: "workspace-a", phone: "+910000000001" }]);
   });
 
   it("creates or updates an ad lead from an inbound referral", () => {
